@@ -357,7 +357,7 @@ does not already give.
 
 | Component | Version | Copyright (verbatim from the shipped chunk header) | Project |
 |---|---|---|---|
-| dompurify | 3.4.17 | `@license DOMPurify 3.4.17 \| (c) Cure53 and other contributors \| Released under the Apache license 2.0 and Mozilla Public License 2.0 \| github.com/cure53/DOMPurify/blob/3.4.17/LICENSE` | https://github.com/cure53/DOMPurify |
+| dompurify | 3.5.1 | `@license DOMPurify 3.5.1 \| (c) Cure53 and other contributors \| Released under the Apache license 2.0 and Mozilla Public License 2.0 \| github.com/cure53/DOMPurify/blob/3.5.1/LICENSE` | https://github.com/cure53/DOMPurify |
 
 DOMPurify declares `"(MPL-2.0 OR Apache-2.0)"` — disjunctive, so the recipient elects.
 **Receipts Express elects Apache-2.0**, and recording that here is what puts the election on
