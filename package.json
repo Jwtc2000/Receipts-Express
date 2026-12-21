@@ -1,7 +1,7 @@
 {
   "name": "receipts-express",
   "private": true,
-  "version": "1.23.1",
+  "version": "1.24.1",
   "description": "Scan receipts, organize expense reports, export polished PDFs.",
   "license": "Apache-2.0",
   "type": "module",
@@ -45,7 +45,7 @@
     "vitest": "^5.1.0"
   },
   "overrides": {
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "fast-uri": "^3.1.9",
     "filelist": {
       "brace-expansion": "^2.1.8"

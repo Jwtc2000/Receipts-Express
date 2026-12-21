@@ -8,6 +8,30 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.24.1] - 2026-12-21
+
+### Fixed
+- Tapping a report's total on the report list opens the report. Only the
+  name and the line under it did before, so a tap on the amount, or on the
+  card's edge, did nothing. The same goes for the cards in search results.
+
+## [1.24.0] - 2026-12-21
+
+### Changed
+- The menus move. The menu drawer slides in from the edge of the screen with
+  its sections following one after another, and slides back out when it
+  closes instead of vanishing. The Export menu grows out of its button and
+  shrinks back into it.
+- Moving between the report list, a report and an expense slides the page
+  the way you are going, in from the right going deeper and from the left
+  coming back, while the header holds still. This uses the browser's view
+  transitions; a browser without them changes screens at once, as before.
+- Cards lift slightly when pointed at, buttons give a little when pressed,
+  fields glow softly when they take focus, and lists and the New Report sheet
+  ease into place. Amounts use figures of equal width so they line up.
+- Anyone whose device asks for reduced motion gets none of this movement,
+  and the menus close at once.
+
 ## [1.23.1] - 2026-11-23
 
 ### Fixed

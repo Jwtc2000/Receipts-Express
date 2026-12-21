@@ -16,6 +16,7 @@ import {
 import { addProject, getProfile, removeProject, saveProfile, type Profile } from '../profile'
 import { expenseMatches } from '../search'
 import { useModal } from '../hooks/useModal'
+import { usePresence, DRAWER_EXIT_MS } from '../hooks/usePresence'
 import Icon from './icons'
 import DrawerSection from './DrawerSection'
 import ProjectSelect from './ProjectSelect'
@@ -66,6 +67,8 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
     setMenuOpen(false)
   }
   const menuRef = useModal<HTMLElement>(menuOpen, () => closeMenu())
+  // Kept on screen for the slide-out after menuOpen goes false; see usePresence.
+  const menuShown = usePresence(menuOpen, DRAWER_EXIT_MS)
 
   const setProfileField = (patch: Partial<Profile>) => setProfile((p) => ({ ...p, ...patch }))
   const persistProfile = () => saveProfile(profile)
@@ -298,11 +301,12 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
         </div>
       )}
 
-      {menuOpen && (
-        <div className="drawer-backdrop" onClick={closeMenu}>
+      {menuShown && (
+        <div className={`drawer-backdrop${menuOpen ? '' : ' is-closing'}`} onClick={closeMenu}>
           <aside
             ref={menuRef}
             className="drawer"
+            inert={!menuOpen || undefined}
             role="dialog"
             aria-modal="true"
             aria-labelledby="home-menu-title"
@@ -518,14 +522,14 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
                     className="report-card-main"
                     onClick={() => onEditExpense(expense.reportId, expense.id)}
                   >
-                    <h3>{expense.title || expense.merchant || 'Untitled expense'}</h3>
-                    <p className="muted">
-                      {reportNames.get(expense.reportId) ?? 'Unknown report'} · {expense.date || 'No date'}
-                    </p>
-                  </button>
-                  <div className="report-card-side">
+                    <span className="report-card-text">
+                      <h3>{expense.title || expense.merchant || 'Untitled expense'}</h3>
+                      <p className="muted">
+                        {reportNames.get(expense.reportId) ?? 'Unknown report'} · {expense.date || 'No date'}
+                      </p>
+                    </span>
                     <span className="report-total">{formatMoney(expense.amount, expense.currency)}</span>
-                  </div>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -555,14 +559,18 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
                   className="report-card-main"
                   onClick={() => onOpenReport(report.id)}
                 >
-                  <h3>{report.name}</h3>
-                  <p className="muted">
-                    {count} expense{count === 1 ? '' : 's'}
-                    {report.projectNumber ? ` · ${report.projectNumber}` : ''}
-                  </p>
+                  <span className="report-card-text">
+                    <h3>{report.name}</h3>
+                    <p className="muted">
+                      {count} expense{count === 1 ? '' : 's'}
+                      {report.projectNumber ? ` · ${report.projectNumber}` : ''}
+                    </p>
+                  </span>
+                  {/* The total is inside the button so a tap on it opens the
+                      report too; it used to sit beside the button and do nothing. */}
+                  <span className="report-total">{totalDisplay}</span>
                 </button>
                 <div className="report-card-side">
-                  <span className="report-total">{totalDisplay}</span>
                   <button
                     className="icon-btn danger"
                     aria-label={`Delete ${report.name}`}
