@@ -4,6 +4,8 @@ import { TESSERACT_DIR } from './engineDirs'
 export interface ExtractedReceipt {
   merchant?: string
   date?: string
+  /** Time of day on the receipt, 24-hour "HH:MM". */
+  time?: string
   total?: number
   rawText: string
 }
@@ -190,6 +192,7 @@ export async function extractReceipt(
         parsed = {
           merchant: found.merchant ?? before.merchant,
           date: found.date ?? before.date,
+          time: found.time ?? before.time,
           total: found.total ?? before.total,
         }
         if (found.total === undefined) labelled = firstLabelled
@@ -570,8 +573,49 @@ function parseReceipt(
   }
 
   const merchant = pickMerchant(lines, ocrLines)
+  const time = pickTime(lines)
 
-  return { merchant, date, total, totalIsLabelled }
+  return { merchant, date, time, total, totalIsLabelled }
+}
+
+// A time of day: "14:22", "2:22 PM", "02:22:10pm", "7:05 p.m.". Fenced like
+// the dates above, so the "12:30" inside "Ref 0412:3051" or a dotted phone
+// number is not read as one. A colon is required: "12.30" is an amount.
+const TIME_RE = /(?:^|[^\d:.])(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([ap])\.?\s?m\.?)?(?![\d:]|[a-z])/gi
+
+/**
+ * The time the receipt was printed, as 24-hour "HH:MM". A time on the same
+ * line as a date is preferred, since that is where a till prints the sale's
+ * own time; otherwise the first time on the receipt. A line with a time
+ * range ("Check-in 3:00 PM") is no worse than any other: it is still a time
+ * of that day.
+ */
+function pickTime(lines: string[]): string | undefined {
+  let first: string | undefined
+  for (const raw of lines) {
+    const line = raw.replace(MONTH_GLUED, '$& ')
+    let found: string | undefined
+    for (const m of line.matchAll(TIME_RE)) {
+      let hour = +m[1]
+      const minute = +m[2]
+      const half = m[4]?.toLowerCase()
+      if (minute > 59) continue
+      if (half) {
+        if (hour < 1 || hour > 12) continue
+        if (half === 'p' && hour !== 12) hour += 12
+        if (half === 'a' && hour === 12) hour = 0
+      } else if (hour > 23) {
+        continue
+      }
+      found = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+      break
+    }
+    if (!found) continue
+    const hasDate = DATE_PATTERNS.some(({ re, parse }) => [...line.matchAll(re)].some((d) => parse(d) !== null))
+    if (hasDate) return found
+    first ??= found
+  }
+  return first
 }
 
 const DATE_WINDOW_DAYS = 92

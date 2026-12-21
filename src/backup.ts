@@ -1,7 +1,7 @@
 import type { Report, Expense, ReceiptImage } from './types'
 import { listReports, listAllExpenses, listAllImages, importBackupData } from './db'
 import { getProfile, saveProfile, MAX_PROJECTS, normalizeProjects, type Profile } from './profile'
-import { todayIso } from './types'
+import { isTimeOfDay, todayIso } from './types'
 import { blobToDataURL } from './image'
 import { shareOrDownloadFile } from './share'
 
@@ -152,7 +152,11 @@ function isValidReport(v: unknown): v is FileReport {
     (v.exchangeRates === undefined ||
       (isPlainObject(v.exchangeRates) &&
         Object.keys(v.exchangeRates).length <= MAX_EXCHANGE_RATES &&
-        Object.values(v.exchangeRates).every((r) => isFiniteNumber(r) && r > 0)))
+        Object.values(v.exchangeRates).every((r) => isFiniteNumber(r) && r > 0))) &&
+    // Added in 1.25.0: when the report was last exported, and when it was
+    // marked as filed. Older files have neither.
+    (v.exportedAt === undefined || isFiniteNumber(v.exportedAt)) &&
+    (v.filedAt === undefined || isFiniteNumber(v.filedAt))
   )
 }
 
@@ -170,6 +174,8 @@ function isValidExpense(v: unknown): v is FileExpense {
     (v.amount === null || isFiniteNumber(v.amount)) &&
     typeof v.currency === 'string' &&
     isDateOrBlank(v.date) &&
+    // Added in 1.25.0. Blank, or a time as a time field writes it.
+    (v.time === undefined || (typeof v.time === 'string' && (v.time === '' || isTimeOfDay(v.time)))) &&
     typeof v.category === 'string' &&
     typeof v.notes === 'string' &&
     (v.imageId === undefined || typeof v.imageId === 'string') &&
@@ -233,6 +239,8 @@ function pickReport(r: FileReport): Report {
     ...(isFiniteNumber(r.dailyMealAllowance) ? { dailyMealAllowance: r.dailyMealAllowance } : {}),
     ...(r.projectNumber !== undefined ? { projectNumber: r.projectNumber } : {}),
     ...(r.exchangeRates !== undefined ? { exchangeRates: { ...r.exchangeRates } } : {}),
+    ...(r.exportedAt !== undefined ? { exportedAt: r.exportedAt } : {}),
+    ...(r.filedAt !== undefined ? { filedAt: r.filedAt } : {}),
   }
 }
 
@@ -250,6 +258,7 @@ function pickExpense(e: FileExpense): Expense {
     amount,
     currency: e.currency,
     date: e.date,
+    ...(e.time !== undefined ? { time: e.time } : {}),
     category: e.category,
     notes: e.notes,
     createdAt: e.createdAt,
