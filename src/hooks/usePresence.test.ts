@@ -52,6 +52,9 @@ describe('usePresence', () => {
   })
 
   it('closes at once where the browser cannot be asked', () => {
+    // jsdom 31.3 and later ship matchMedia, so take it away to stand in for a
+    // browser that has none.
+    vi.stubGlobal('matchMedia', undefined)
     const { result, rerender } = renderHook(({ open }) => usePresence(open, 200), {
       initialProps: { open: true },
     })
