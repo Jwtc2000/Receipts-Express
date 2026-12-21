@@ -292,7 +292,8 @@ describe('restoring a backup', () => {
     await pick(container, asFile(oldBackup))
     await waitFor(() => expect(backupNote()).toHaveTextContent('Restored 2 reports, 3 expenses'))
 
-    expect(screen.getByRole('button', { name: /^Example restored trip/ })).toHaveTextContent('3 expenses')
+    // The note is set before the list is read again, so wait for the list.
+    expect(await screen.findByRole('button', { name: /^Example restored trip/ })).toHaveTextContent('3 expenses')
     expect(screen.getByRole('button', { name: /^Sample regional visit \(from backup\)/ })).toBeInTheDocument()
     expect((await db.getReport('restored-report'))?.dailyMealAllowance).toBeUndefined()
     expect((await db.getExpense('e2'))?.amount).toBe(0)
