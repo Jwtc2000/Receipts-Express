@@ -591,8 +591,9 @@ body {
   background: var(--card);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 16px;
-  cursor: pointer;
+  /* The padding lives on the button inside, so the whole card face, the
+     total included, opens the report; only the delete button is apart. */
+  padding: 0;
 }
 
 /* The card's tappable region is a real <button> so keyboard users can open a
@@ -602,25 +603,32 @@ body {
 .report-card-main {
   flex: 1;
   min-width: 0;
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  align-self: stretch;
+  padding: 16px;
+  border-radius: var(--radius);
   text-align: left;
   background: none;
   border: 0;
-  padding: 0;
   margin: 0;
   font: inherit;
   color: inherit;
   cursor: pointer;
 }
 
-/* Checked against the expense row's problem: this one is not clipped.
-   .report-card sets no overflow and pads 16px, so a ring drawn outward stays
-   inside the card and is fully visible. It is spelled out anyway so both cards
-   show the same teal ring rather than one of them falling back to the
-   browser's. */
+.report-card-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The button now fills the card edge to edge, so the ring is drawn just
+   inside it, on the card's own rounded shape, as on an expense row. */
 .report-card-main:focus-visible {
   outline: 2px solid var(--teal);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .report-card h3 {
@@ -632,11 +640,13 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
+  padding-right: 8px;
 }
 
 .report-total {
   font-weight: 700;
   color: var(--purple-dark);
+  white-space: nowrap;
 }
 
 .new-report-form {
