@@ -20,12 +20,27 @@ export interface Report {
    * beyond loading itself, so there is no live-rate source to call.
    */
   exchangeRates?: Record<string, number>
+  /**
+   * When a PDF or CSV of this report was last handed over (ms since the
+   * epoch). Set by the app after an export the browser accepted; added in
+   * 1.25.0, so a report saved earlier has none.
+   */
+  exportedAt?: number
+  /**
+   * When the person marked this report as filed with their expense system
+   * (ms since the epoch). Unset while the report is still open. Added in 1.25.0.
+   */
+  filedAt?: number
 }
 
 export interface Expense {
   id: string
   reportId: string
-  /** Manual sort position within the report timeline */
+  /**
+   * Order of creation within the report. The timeline is sorted by date and
+   * time; this only breaks ties between expenses with neither apart. Before
+   * 1.25.0 it could be set by hand with the move arrows.
+   */
   position: number
   title: string
   merchant: string
@@ -33,6 +48,11 @@ export interface Expense {
   currency: string
   /** ISO date string yyyy-mm-dd */
   date: string
+  /**
+   * Local time of day on the receipt, 24-hour "HH:MM", or blank/unset when
+   * not known. Optional; added in 1.25.0. Orders expenses within a day.
+   */
+  time?: string
   category: string
   notes: string
   imageId?: string
@@ -131,21 +151,58 @@ export function newId(): string {
  * tomorrow or yesterday for anyone west/east of UTC once local time crosses
  * a UTC day boundary while it's still the same calendar day locally. */
 export function todayIso(): string {
-  const d = new Date()
+  return isoDateOf(Date.now())
+}
+
+/** The local yyyy-mm-dd a moment (ms since the epoch) fell on. */
+export function isoDateOf(ms: number): string {
+  const d = new Date(ms)
   const mm = String(d.getMonth() + 1).padStart(2, '0')
   const dd = String(d.getDate()).padStart(2, '0')
   return `${d.getFullYear()}-${mm}-${dd}`
 }
 
 /**
- * Sort expenses by date (undated expenses last), falling back to their
- * manual `position` to order expenses that share a date.
+ * Sort expenses by date (undated expenses last), then by time of day where
+ * both have one, then by `position`, which is the order they were added in.
+ * Within a day an expense with a time comes before one without: a receipt
+ * with no time (a hotel folio, a parking ticket) is usually settled at the
+ * end of the day.
  */
 export function sortExpensesByDate(expenses: Expense[]): Expense[] {
   return [...expenses].sort((a, b) => {
     if (!a.date || !b.date) return Number(!a.date) - Number(!b.date) || a.position - b.position
-    return compareIsoDates(a.date, b.date) || a.position - b.position
+    return compareIsoDates(a.date, b.date) || compareTimes(a.time, b.time) || a.position - b.position
   })
+}
+
+/** Order of two times of day: "HH:MM" earlier first, a missing time last. */
+function compareTimes(a: string | undefined, b: string | undefined): number {
+  const ta = timeMinutes(a)
+  const tb = timeMinutes(b)
+  if (ta === null || tb === null) return Number(ta === null) - Number(tb === null)
+  return ta - tb
+}
+
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/
+
+/** True for a time of day as a time field writes it: "HH:MM" or "HH:MM:SS", 24-hour. */
+export function isTimeOfDay(v: string): boolean {
+  return TIME_RE.test(v)
+}
+
+/** Minutes after midnight for a stored time, or null when there is none. */
+function timeMinutes(v: string | undefined): number | null {
+  const m = v ? TIME_RE.exec(v) : null
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null
+}
+
+/** A stored time shown in the person's own clock style ("7:05 PM" or "19:05"); blank when none. */
+export function formatTime(v: string | undefined): string {
+  const minutes = timeMinutes(v)
+  if (minutes === null) return ''
+  const d = new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60)
+  return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 }
 
 /**
@@ -197,6 +254,57 @@ export function formatDate(iso: string): string {
   return parseIsoDate(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
+/** A date without its year when it is in the current year ("Dec 14"); with it otherwise. */
+export function formatShortDate(iso: string, now: Date = new Date()): string {
+  if (!iso) return ''
+  if (!isEntryDate(iso)) return iso
+  const d = parseIsoDate(iso)
+  return d.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+  })
+}
+
+/**
+ * The days a report covers: its trip dates where set, otherwise the first and
+ * last dates among its expenses. Either end may be blank.
+ */
+export function tripRange(report: Pick<Report, 'startDate' | 'endDate'>, expenses: { date: string }[]): {
+  start: string
+  end: string
+} {
+  const dated = expenses
+    .map((e) => e.date)
+    .filter(isEntryDate)
+    .sort(compareIsoDates)
+  const start = report.startDate && isEntryDate(report.startDate) ? report.startDate : (dated[0] ?? '')
+  const end = report.endDate && isEntryDate(report.endDate) ? report.endDate : (dated[dated.length - 1] ?? start)
+  return { start, end: end && start && compareIsoDates(end, start) < 0 ? start : end }
+}
+
+/** A trip's dates for a card: "Dec 14 – 17", "Nov 30 – Dec 3, 2025", or one day. Blank with no dates. */
+export function formatTripRange(start: string, end: string, now: Date = new Date()): string {
+  if (!start) return ''
+  if (!end || end === start) return formatShortDate(start, now)
+  const a = parseIsoDate(start)
+  const b = parseIsoDate(end)
+  const sameYear = a.getFullYear() === b.getFullYear()
+  const thisYear = sameYear && a.getFullYear() === now.getFullYear()
+  const fmt = (d: Date, opts: Intl.DateTimeFormatOptions) => d.toLocaleDateString(undefined, opts)
+  const first = fmt(a, { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) })
+  const second =
+    sameYear && a.getMonth() === b.getMonth()
+      ? fmt(b, { day: 'numeric' })
+      : fmt(b, { month: 'short', day: 'numeric' })
+  return `${first} – ${second}${thisYear ? '' : `, ${b.getFullYear()}`}`
+}
+
+/** Whole days from one yyyy-mm-dd date to another (positive when `to` is later). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((parseIsoDate(to).getTime() - parseIsoDate(from).getTime()) / MS_PER_DAY)
+}
+
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 /**
@@ -235,26 +343,4 @@ export function dayNumbersByDate(expenses: { date: string }[], tripStartDate?: s
     uniqueDates.forEach((date, i) => map.set(date, i + 1))
   }
   return map
-}
-
-/**
- * When an expense is moved to a new position in a date-sorted list, decide
- * what date it should now have: the date of whichever neighbor it landed
- * next to (preferring the one before it), so moving an expense across a
- * day boundary reassigns which day it belongs to. Falls back to its
- * current date if there's no dated neighbor to adopt.
- *
- * An expense that is still next to one of its own day has not crossed a
- * boundary, and keeps its date. Without that check, swapping two expenses
- * within a day handed the moved one the date of whatever sat above it: "Move
- * up" on the second expense of a day put it into the previous day.
- */
-export function resolveDateAfterMove(list: Expense[], index: number): string {
-  const own = list[index].date
-  if (own && (list[index - 1]?.date === own || list[index + 1]?.date === own)) return own
-  const before = list[index - 1]
-  if (before?.date) return before.date
-  const after = list[index + 1]
-  if (after?.date) return after.date
-  return list[index].date
 }

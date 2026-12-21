@@ -1,7 +1,21 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { Expense } from '../types'
-import { CATEGORIES, ENTRY_YEAR_MESSAGE, isEntryDate, newId, todayIso } from '../types'
-import { getExpense, saveExpenseWithImage, getImage, nextPosition } from '../db'
+import type { Expense, Report } from '../types'
+import { CATEGORIES, ENTRY_YEAR_MESSAGE, isEntryDate, isTimeOfDay, newId, todayIso } from '../types'
+import {
+  getExpense,
+  saveExpenseWithImage,
+  getImage,
+  nextPosition,
+  listReports,
+  listAllExpenses,
+  saveReport,
+  deleteExpense,
+  snapshotExpense,
+  restoreSnapshot,
+} from '../db'
+import { getProfile } from '../profile'
+import { pickReportFor, NEW_REPORT, newReportName } from '../filing'
+import { useModal } from '../hooks/useModal'
 import { compressImage } from '../image'
 import { isPdfFile } from '../pdfDetect'
 import { extractReceipt, receiptFromText } from '../ocr'
@@ -9,10 +23,29 @@ import { setHasUnsavedWork, isDiscardConfirmed, noteEdit } from '../unsavedWork'
 import Icon from './icons'
 import { HeaderPlanes } from './decorative'
 
+/** Where a saved expense went. */
+export interface SavedTo {
+  id: string
+  name: string
+}
+
 interface Props {
-  reportId: string
+  /**
+   * The report the expense is in, or is being added to. Unset for a receipt
+   * scanned from the home screen: the editor picks a report by its date.
+   */
+  reportId?: string
   expenseId?: string
-  onDone: () => void
+  /** A receipt picked before this editor opened (the home screen's Scan button). */
+  initialFile?: File | null
+  onInitialFileTaken?: () => void
+  onDone: (savedTo?: SavedTo) => void
+  /** "Save and scan next" was pressed and the fields check out: open the camera now. */
+  onScanNext?: () => void
+  /** ...and the expense was saved: show a fresh editor for the next receipt. */
+  onSavedScanNext?: (savedTo: SavedTo) => void
+  /** The expense was deleted; `undo` puts it back. */
+  onDeleted?: (reportId: string, message: string, undo: () => Promise<void>) => void
 }
 
 interface Draft {
@@ -21,13 +54,14 @@ interface Draft {
   amount: string
   currency: string
   date: string
+  time: string
   category: string
   notes: string
   personalAmount: string
 }
 
 /** The fields save() can reject, and so the fields it can send focus back to. */
-type InvalidField = 'title' | 'amount' | 'currency' | 'date' | 'personalAmount'
+type InvalidField = 'title' | 'amount' | 'currency' | 'date' | 'time' | 'personalAmount'
 
 /** A currency code: three letters, as in USD, EUR or GBP. */
 const CURRENCY_CODE_RE = /^[A-Z]{3}$/
@@ -54,6 +88,7 @@ const emptyDraft: Draft = {
   // never shown. A frozen value here would go stale for a session that
   // spans local midnight without a full reload.
   date: '',
+  time: '',
   category: 'Other',
   notes: '',
   personalAmount: '',
@@ -85,7 +120,16 @@ function captureErrorMessage(err: unknown, isPdf: boolean): string {
   return "Couldn't open the PDF reader. If you're offline, connect once so it can load, then try again. Photos still work."
 }
 
-export default function ExpenseEditor({ reportId, expenseId, onDone }: Props) {
+export default function ExpenseEditor({
+  reportId: givenReportId,
+  expenseId,
+  initialFile,
+  onInitialFileTaken,
+  onDone,
+  onScanNext,
+  onSavedScanNext,
+  onDeleted,
+}: Props) {
   const [draft, setDraft] = useState<Draft>(() => ({ ...emptyDraft, date: todayIso() }))
   // The draft as last rendered, for code that runs after an await and must
   // decide something before calling setDraft (see the scan title below).
@@ -94,6 +138,20 @@ export default function ExpenseEditor({ reportId, expenseId, onDone }: Props) {
     draftRef.current = draft
   }, [draft])
   const [existing, setExisting] = useState<Expense | null>(null)
+  // Every report and expense, read once: the report picker, the currency a
+  // report's receipts are in, and the category last used at a merchant all
+  // come from them.
+  const [reports, setReports] = useState<Report[]>([])
+  const [allExpenses, setAllExpenses] = useState<Expense[]>([])
+  // The same, for a scan that started before they had loaded and finishes after.
+  const reportsRef = useRef<Report[]>([])
+  const allExpensesRef = useRef<Expense[]>([])
+  // The report the expense will be saved in: an id, or NEW_REPORT.
+  const [reportChoice, setReportChoice] = useState<string>(givenReportId ?? '')
+  // Once the person picks a report, the receipt's date no longer moves it.
+  const reportTouchedRef = useRef(false)
+  const [zoomed, setZoomed] = useState(false)
+  const zoomRef = useModal<HTMLDivElement>(zoomed, () => setZoomed(false))
   const [imageBlob, setImageBlob] = useState<Blob | null>(null)
   const [imageUrl, setImageUrl] = useState<string | null>(null)
   // Pages 2+ of a multi-page receipt (e.g. an uploaded PDF) — empty for a
@@ -125,6 +183,8 @@ export default function ExpenseEditor({ reportId, expenseId, onDone }: Props) {
   const amountInput = useRef<HTMLInputElement>(null)
   const currencyInput = useRef<HTMLInputElement>(null)
   const dateInput = useRef<HTMLInputElement>(null)
+  const timeInput = useRef<HTMLInputElement>(null)
+  const moreDetails = useRef<HTMLDetailsElement>(null)
   const personalAmountInput = useRef<HTMLInputElement>(null)
   const errorId = useId()
   // Bumped on every pick; a still-in-flight pick whose generation no longer
@@ -165,6 +225,7 @@ export default function ExpenseEditor({ reportId, expenseId, onDone }: Props) {
         amount: String(expense.amount ?? ''),
         currency: expense.currency,
         date: expense.date,
+        time: expense.time ?? '',
         category: expense.category,
         notes: expense.notes,
         personalAmount: expense.personalAmount ? String(expense.personalAmount) : '',
@@ -184,6 +245,58 @@ export default function ExpenseEditor({ reportId, expenseId, onDone }: Props) {
       }
     })()
   }, [expenseId])
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      const [r, e] = await Promise.all([listReports(), listAllExpenses()])
+      if (cancelled) return
+      reportsRef.current = r
+      allExpensesRef.current = e
+      setReports(r)
+      setAllExpenses(e)
+      if (!givenReportId && !reportTouchedRef.current) {
+        setReportChoice(pickReportFor(r, e, draftRef.current.date))
+      }
+    })().catch(() => {
+      // The picker and the suggestions are conveniences; the editor works
+      // without them, saving to the report it was opened for.
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [givenReportId])
+
+  // A new expense starts in the currency its report's receipts were last in,
+  // so a trip abroad doesn't need the code typed on every one. Only until the
+  // person types a currency themselves.
+  useEffect(() => {
+    if (expenseId || typedRef.current.has('currency')) return
+    const latest = allExpenses
+      .filter((e) => e.reportId === reportChoice)
+      .reduce<Expense | null>((a, b) => (!a || b.createdAt > a.createdAt ? b : a), null)
+    const currency = latest?.currency.trim().toUpperCase()
+    if (currency && CURRENCY_CODE_RE.test(currency)) setDraft((d) => ({ ...d, currency }))
+  }, [reportChoice, allExpenses, expenseId])
+
+  // The category last used at this merchant, until the person picks one.
+  const rememberedCategory = (merchant: string): string | null => {
+    const key = merchant.trim().toLowerCase()
+    if (!key) return null
+    const match = allExpensesRef.current
+      .filter((e) => e.id !== expenseId && e.merchant.trim().toLowerCase() === key)
+      .reduce<Expense | null>((a, b) => (!a || b.createdAt > a.createdAt ? b : a), null)
+    return match && (CATEGORIES as readonly string[]).includes(match.category) ? match.category : null
+  }
+
+  // A receipt picked before the editor opened: the home screen's Scan button,
+  // or "Save and scan next".
+  useEffect(() => {
+    if (!initialFile) return
+    onInitialFileTaken?.()
+    void onImagePicked(initialFile)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFile])
 
   useEffect(() => {
     return () => {
@@ -246,8 +359,11 @@ export default function ExpenseEditor({ reportId, expenseId, onDone }: Props) {
       amount: amountInput,
       currency: currencyInput,
       date: dateInput,
+      time: timeInput,
       personalAmount: personalAmountInput,
     }
+    // The personal amount sits under "More details", which may be closed.
+    if (invalid.field === 'personalAmount' && moreDetails.current) moreDetails.current.open = true
     inputs[invalid.field].current?.focus()
   }, [invalid])
 
@@ -258,7 +374,11 @@ export default function ExpenseEditor({ reportId, expenseId, onDone }: Props) {
     // Typing is the user answering the message, so clear it rather than
     // leaving a complaint on screen about a value they have since changed.
     setInvalid(null)
-    setDraft((d) => ({ ...d, ...patch }))
+    const remembered =
+      patch.merchant !== undefined && !typedRef.current.has('category') && !existing
+        ? rememberedCategory(patch.merchant)
+        : null
+    setDraft((d) => ({ ...d, ...patch, ...(remembered ? { category: remembered } : {}) }))
   }
 
   const onImagePicked = async (file: File | undefined) => {
@@ -362,8 +482,18 @@ export default function ExpenseEditor({ reportId, expenseId, onDone }: Props) {
         amount:
           extracted.total !== undefined && mayFill('amount', d.amount) ? extracted.total.toFixed(2) : d.amount,
         date: extracted.date && mayFill('date', d.date) ? extracted.date : d.date,
+        time: extracted.time && mayFill('time', d.time) ? extracted.time : d.time,
+        category:
+          extracted.merchant && !typed.has('category') && !expenseId
+            ? (rememberedCategory(extracted.merchant) ?? d.category)
+            : d.category,
       }))
       if (fillTitle && extracted.merchant) autoTitleRef.current = extracted.merchant
+      // A receipt scanned from the home screen goes to the report its date
+      // falls in, unless the person has already picked one.
+      if (!givenReportId && !reportTouchedRef.current && extracted.date && mayFill('date', '')) {
+        setReportChoice(pickReportFor(reportsRef.current, allExpensesRef.current, extracted.date))
+      }
       setScanState('done')
     } catch {
       // The receipt is already attached; OCR failing just means manual entry.
@@ -400,20 +530,40 @@ export default function ExpenseEditor({ reportId, expenseId, onDone }: Props) {
     onDone()
   }
 
-  const save = async () => {
-    // Synchronous re-entry lock: `saving` (below) only takes effect once a
-    // render commits, which doesn't stop two save() calls dispatched in the
-    // same tick (e.g. a fast double-tap) from both passing the disabled
-    // check and each creating their own duplicate expense record.
-    if (submittingRef.current) return
+  /** The report to save into, made now when the choice is a new one. */
+  const targetReport = async (): Promise<SavedTo> => {
+    const chosen = reportChoice || givenReportId || existing?.reportId
+    const known = chosen && chosen !== NEW_REPORT ? reports.find((r) => r.id === chosen) : undefined
+    if (known) return { id: known.id, name: known.name }
+    if (chosen && chosen !== NEW_REPORT) return { id: chosen, name: 'the report' }
+    // No report fits this receipt, or there are none yet. Its trip dates
+    // are left blank, so the card and the timeline go by the receipts' own
+    // dates until someone sets them.
+    const profile = getProfile()
+    const report: Report = {
+      id: newId(),
+      name: newReportName(draft.date || todayIso()),
+      createdAt: Date.now(),
+      startDate: '',
+      endDate: '',
+      ...(profile.projectNumber ? { projectNumber: profile.projectNumber } : {}),
+    }
+    await saveReport(report)
+    return { id: report.id, name: report.name }
+  }
 
+  /**
+   * Check the fields, and say what is wrong against the field that is. Null
+   * when something is; otherwise the values to save.
+   */
+  const validate = (): { amount: number; currency: string; personalAmount: number; time: string } | null => {
     const amount = parseFloat(draft.amount)
     // Number.isFinite rather than isNaN: a number input accepts "1e999", which
     // parses to Infinity. That saves, then fails the importer's Number.isFinite
     // check when the user restores their own backup.
     if (!Number.isFinite(amount)) {
       setInvalid({ field: 'amount', message: 'Enter the amount on the receipt before saving.' })
-      return
+      return null
     }
     // A negative total is caught here, against the Amount field. It used to
     // fall through to the personal-amount comparison below, where the default
@@ -436,11 +586,11 @@ export default function ExpenseEditor({ reportId, expenseId, onDone }: Props) {
         field: 'amount',
         message: "The amount can't be negative — enter the total on the receipt.",
       })
-      return
+      return null
     }
     if (!draft.title.trim() && !draft.merchant.trim()) {
       setInvalid({ field: 'title', message: 'Enter a title or a merchant before saving.' })
-      return
+      return null
     }
     // The field took any three characters until 1.23.1, and "€" or "EU" can't
     // be formatted as money or matched to the code on a statement. An expense
@@ -452,18 +602,25 @@ export default function ExpenseEditor({ reportId, expenseId, onDone }: Props) {
         field: 'currency',
         message: 'Enter the three-letter currency code, such as USD, EUR or GBP.',
       })
-      return
+      return null
     }
     // Only a date typed now is held to the year range: as with the currency,
     // one saved by an earlier version keeps saving while it is left alone.
     if (draft.date && !isEntryDate(draft.date) && draft.date !== existing?.date) {
       setInvalid({ field: 'date', message: ENTRY_YEAR_MESSAGE })
-      return
+      return null
     }
     // The personal portion used to be clamped into [0, amount] silently, which
     // saved a number the user never typed — an entry of 80 against a $50
     // receipt became 50, and nothing said so. Reject it and let them decide
     // which of the two figures is wrong.
+    // A time is optional. The field writes "HH:MM" or nothing, so this only
+    // catches a browser without a time picker, where it is a text box.
+    const time = draft.time.trim()
+    if (time && !isTimeOfDay(time)) {
+      setInvalid({ field: 'time', message: 'Enter the time as hours and minutes, such as 19:05, or leave it blank.' })
+      return null
+    }
     const typedPersonal = draft.personalAmount.trim()
     const personalAmount = typedPersonal ? parseFloat(typedPersonal) : 0
     // A saved refund's personal portion was clamped to it, so it lies between
@@ -473,23 +630,38 @@ export default function ExpenseEditor({ reportId, expenseId, onDone }: Props) {
         field: 'personalAmount',
         message: `For this refund, the personal amount has to be between ${amount.toFixed(2)} and 0.00.`,
       })
-      return
+      return null
     }
     if (!savedRefund && (!Number.isFinite(personalAmount) || personalAmount < 0)) {
       setInvalid({
         field: 'personalAmount',
         message: 'The personal amount has to be a number, and not less than zero.',
       })
-      return
+      return null
     }
     if (!savedRefund && personalAmount > amount) {
       setInvalid({
         field: 'personalAmount',
         message: `The personal amount can't be more than the expense total of ${amount.toFixed(2)}.`,
       })
-      return
+      return null
     }
     setInvalid(null)
+    return { amount, currency, personalAmount, time }
+  }
+
+  const save = async (next: 'done' | 'scan-next' = 'done') => {
+    // Synchronous re-entry lock: `saving` (below) only takes effect once a
+    // render commits, which doesn't stop two save() calls dispatched in the
+    // same tick (e.g. a fast double-tap) from both passing the disabled
+    // check and each creating their own duplicate expense record.
+    if (submittingRef.current) return
+    const valid = validate()
+    if (!valid) return
+    const { amount, currency, personalAmount, time } = valid
+    // Opened now, in the tap, while the save runs: a browser opens the camera
+    // only in answer to a tap, and an await in between loses it.
+    if (next === 'scan-next') onScanNext?.()
 
     submittingRef.current = true
     setSaving(true)
@@ -529,15 +701,21 @@ export default function ExpenseEditor({ reportId, expenseId, onDone }: Props) {
           extraImageIds = undefined
         }
       }
+      const target = await targetReport()
+      // An expense keeps its place in its own report; moved or new, it goes
+      // after the others there (position only breaks ties: see types.ts).
+      const position =
+        existing && existing.reportId === target.id ? existing.position : await nextPosition(target.id)
       const expense: Expense = {
         id: existing?.id ?? newId(),
-        reportId: existing?.reportId ?? reportId,
-        position: existing?.position ?? (await nextPosition(reportId)),
+        reportId: target.id,
+        position,
         title: draft.title.trim() || draft.merchant.trim(),
         merchant: draft.merchant.trim(),
         amount,
         currency,
         date: draft.date,
+        ...(time ? { time } : {}),
         category: draft.category,
         notes: draft.notes.trim(),
         imageId,
@@ -547,7 +725,9 @@ export default function ExpenseEditor({ reportId, expenseId, onDone }: Props) {
       }
       await saveExpenseWithImage(expense, newImages, staleImageIds)
       setDirty(false)
-      onDone()
+      setHasUnsavedWork(false)
+      if (next === 'scan-next') onSavedScanNext?.(target)
+      else onDone(target)
     } catch (err) {
       // The write failed (most commonly QuotaExceededError on a near-full
       // device, where an IndexedDB transaction aborts). Keep the editor open
@@ -563,6 +743,27 @@ export default function ExpenseEditor({ reportId, expenseId, onDone }: Props) {
       submittingRef.current = false
     }
   }
+
+  const remove = async () => {
+    if (!existing) return
+    // No question first: the toast that follows offers Undo, which puts the
+    // expense and its receipt pages back exactly as they were.
+    const snapshot = await snapshotExpense(existing.id)
+    await deleteExpense(existing.id)
+    setDirty(false)
+    setHasUnsavedWork(false)
+    onDeleted?.(
+      existing.reportId,
+      `Deleted "${existing.title || existing.merchant || 'expense'}"`,
+      () => restoreSnapshot(snapshot),
+    )
+  }
+
+  const reportOptions = reports.filter((r) => !r.filedAt || r.id === reportChoice || r.id === existing?.reportId)
+  // The report picker shows for a receipt scanned from the home screen, and
+  // on a saved expense when there is another report to move it to.
+  const showReportPicker = !givenReportId || (!!existing && reports.length > 1)
+  const hasMore = !!draft.notes || !!draft.personalAmount
 
   return (
     <>
@@ -608,195 +809,300 @@ export default function ExpenseEditor({ reportId, expenseId, onDone }: Props) {
           }}
         />
 
-        {imageUrl ? (
-          <div className="receipt-preview">
-            <div className="receipt-preview-main">
-              <img src={imageUrl} alt="Receipt, page 1" />
-              {extraImageUrls.length > 0 && (
-                <span className="page-badge">{extraImageUrls.length + 1} pages</span>
-              )}
-            </div>
-            {extraImageUrls.length > 0 && (
-              // Intentionally no per-page delete/reorder control here — the
-              // only removal affordance for a multi-page receipt is the
-              // whole-receipt Remove button below. A wrong/blank page means
-              // Remove + re-pick the corrected file; scoped out rather than
-              // half-built.
-              <div className="receipt-pages">
-                {extraImageUrls.map((url, i) => (
-                  <div className="receipt-page-thumb" key={url}>
-                    <img src={url} alt={`Receipt, page ${i + 2}`} />
-                    <span>{i + 2}</span>
+        <div className="editor-layout">
+          <div className="editor-receipt">
+            {imageUrl ? (
+              <div className="receipt-preview">
+                <div className="receipt-preview-main">
+                  {/* A button, so the receipt can be opened full size to check
+                      the figures against it, from a keyboard as well. */}
+                  <button type="button" className="receipt-zoom-btn" onClick={() => setZoomed(true)}>
+                    <img src={imageUrl} alt="Receipt, page 1" />
+                    <span className="sr-only">Show the receipt full size</span>
+                  </button>
+                  {extraImageUrls.length > 0 && (
+                    <span className="page-badge">{extraImageUrls.length + 1} pages</span>
+                  )}
+                </div>
+                {extraImageUrls.length > 0 && (
+                  // Intentionally no per-page delete/reorder control here — the
+                  // only removal affordance for a multi-page receipt is the
+                  // whole-receipt Remove button below. A wrong/blank page means
+                  // Remove + re-pick the corrected file; scoped out rather than
+                  // half-built.
+                  <div className="receipt-pages">
+                    {extraImageUrls.map((url, i) => (
+                      <div className="receipt-page-thumb" key={url}>
+                        <img src={url} alt={`Receipt, page ${i + 2}`} />
+                        <span>{i + 2}</span>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
+                <div className="preview-actions">
+                  <button className="btn ghost small with-icon" disabled={picking} onClick={() => cameraInput.current?.click()}>
+                    <Icon name="camera" size={16} /> Retake
+                  </button>
+                  <button className="btn ghost small with-icon" disabled={picking} onClick={() => fileInput.current?.click()}>
+                    <Icon name="file" size={16} /> Replace
+                  </button>
+                  <button className="btn ghost small with-icon" disabled={picking} onClick={removeImage}>
+                    <Icon name="trash" size={16} /> Remove
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="capture-buttons">
+                <button className="capture-btn" disabled={picking} onClick={() => cameraInput.current?.click()}>
+                  <span className="capture-icon">
+                    <Icon name="camera" size={32} />
+                  </span>
+                  Scan with camera
+                </button>
+                <button className="capture-btn" disabled={picking} onClick={() => fileInput.current?.click()}>
+                  <span className="capture-icon">
+                    <Icon name="file" size={32} />
+                  </span>
+                  Choose photo or PDF
+                </button>
               </div>
             )}
-            <div className="preview-actions">
-              <button className="btn ghost small with-icon" disabled={picking} onClick={() => cameraInput.current?.click()}>
-                <Icon name="camera" size={16} /> Retake
+
+            {/* role="status" on each state of the scan banner: what the OCR pass
+                is doing, and what it found, is otherwise reported only by the
+                banner appearing on screen. It's a status rather than an alert
+                because none of it interrupts anything — the fields it fills in are
+                right below, and every one of them can still be edited by hand. */}
+            {picking && scanState !== 'scanning' && (
+              <div className="scan-banner" role="status">
+                <div className="spinner" />
+                Processing file…
+              </div>
+            )}
+            {scanState === 'scanning' && (
+              <div className="scan-banner" role="status">
+                <div className="spinner" />
+                Reading receipt… {scanPct}%
+              </div>
+            )}
+            {scanState === 'done' && (
+              <div className="scan-banner success" role="status">
+                {readFromText ? 'Details read from the PDF' : 'Details extracted'} — review and adjust below
+              </div>
+            )}
+            {scanState === 'failed' && (
+              <div className="scan-banner warn" role="status">
+                Couldn't read the receipt — enter details manually
+              </div>
+            )}
+            {captureError && (
+              <div className="scan-banner warn" role="alert">{captureError}</div>
+            )}
+          </div>
+
+          <div className="editor-fields">
+            {saveError && (
+              <div className="scan-banner warn" role="alert">{saveError}</div>
+            )}
+            {invalid && (
+              <div className="scan-banner warn" role="alert" id={errorId}>
+                {invalid.message}
+              </div>
+            )}
+
+            {/* The figures the scan fills in come first, in the order they are
+                checked against the receipt: what was paid, when, and where. */}
+            <div className="field-grid">
+              {showReportPicker && (
+                <label className="field span-2">
+                  <span>Report</span>
+                  <select
+                    value={reportChoice || NEW_REPORT}
+                    onChange={(e) => {
+                      reportTouchedRef.current = true
+                      setDirty(true)
+                      noteEdit()
+                      setReportChoice(e.target.value)
+                    }}
+                  >
+                    {reportOptions.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                    <option value={NEW_REPORT}>New report</option>
+                  </select>
+                </label>
+              )}
+              <label className="field">
+                <span>Amount</span>
+                <input
+                  ref={amountInput}
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  aria-invalid={invalid?.field === 'amount' || undefined}
+                  aria-describedby={invalid?.field === 'amount' ? errorId : undefined}
+                  value={draft.amount}
+                  onChange={(e) => set({ amount: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span>Currency</span>
+                <input
+                  ref={currencyInput}
+                  maxLength={3}
+                  placeholder="USD"
+                  autoCapitalize="characters"
+                  aria-invalid={invalid?.field === 'currency' || undefined}
+                  aria-describedby={invalid?.field === 'currency' ? errorId : undefined}
+                  value={draft.currency}
+                  onChange={(e) => set({ currency: e.target.value.toUpperCase() })}
+                />
+              </label>
+              <label className="field">
+                <span>Date</span>
+                <input
+                  ref={dateInput}
+                  type="date"
+                  aria-invalid={invalid?.field === 'date' || undefined}
+                  aria-describedby={invalid?.field === 'date' ? errorId : undefined}
+                  value={draft.date}
+                  onChange={(e) => set({ date: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span>Time (optional)</span>
+                <input
+                  ref={timeInput}
+                  type="time"
+                  aria-invalid={invalid?.field === 'time' || undefined}
+                  aria-describedby={invalid?.field === 'time' ? errorId : undefined}
+                  value={draft.time}
+                  onChange={(e) => set({ time: e.target.value })}
+                />
+              </label>
+              <label className="field span-2">
+                <span>Merchant</span>
+                <input
+                  maxLength={MAX_FIELD_LENGTH}
+                  placeholder="e.g. Joe's Diner"
+                  value={draft.merchant}
+                  onChange={(e) => set({ merchant: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span>Category</span>
+                <select value={draft.category} onChange={(e) => set({ category: e.target.value })}>
+                  {CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>Title</span>
+                <input
+                  ref={titleInput}
+                  maxLength={MAX_FIELD_LENGTH}
+                  placeholder="e.g. Team lunch"
+                  aria-invalid={invalid?.field === 'title' || undefined}
+                  aria-describedby={invalid?.field === 'title' ? errorId : undefined}
+                  value={draft.title}
+                  onChange={(e) => set({ title: e.target.value })}
+                />
+              </label>
+            </div>
+
+            {/* Open when either field has something in it, so a saved
+                personal amount or note is never out of sight. */}
+            <details className="more-details" ref={moreDetails} open={hasMore || undefined}>
+              <summary>More details</summary>
+              <div className="field-grid">
+                <label className="field span-2">
+                  <span>Personal amount (you repay)</span>
+                  <input
+                    ref={personalAmountInput}
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0"
+                    max={draft.amount || undefined}
+                    placeholder="0.00"
+                    aria-invalid={invalid?.field === 'personalAmount' || undefined}
+                    aria-describedby={invalid?.field === 'personalAmount' ? errorId : undefined}
+                    value={draft.personalAmount}
+                    onChange={(e) => set({ personalAmount: e.target.value })}
+                  />
+                </label>
+                <label className="field span-2">
+                  <span>Notes</span>
+                  <textarea
+                    rows={3}
+                    maxLength={MAX_FIELD_LENGTH}
+                    placeholder="Optional details for the report"
+                    value={draft.notes}
+                    onChange={(e) => set({ notes: e.target.value })}
+                  />
+                </label>
+              </div>
+            </details>
+
+            {/* Within reach of a thumb, unlike the Save in the bar. */}
+            <div className="editor-actions">
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => void save()}
+                disabled={saving || picking}
+              >
+                Save expense
               </button>
-              <button className="btn ghost small with-icon" disabled={picking} onClick={() => fileInput.current?.click()}>
-                <Icon name="file" size={16} /> Replace
-              </button>
-              <button className="btn ghost small with-icon" disabled={picking} onClick={removeImage}>
-                <Icon name="trash" size={16} /> Remove
-              </button>
+              {!expenseId && onSavedScanNext && (
+                <button
+                  type="button"
+                  className="btn ghost with-icon"
+                  onClick={() => void save('scan-next')}
+                  disabled={saving || picking}
+                >
+                  <Icon name="camera" size={16} /> Save and scan next
+                </button>
+              )}
+              {existing && onDeleted && (
+                <button type="button" className="btn ghost danger-btn with-icon" onClick={() => void remove()}>
+                  <Icon name="trash" size={16} /> Delete expense
+                </button>
+              )}
             </div>
           </div>
-        ) : (
-          <div className="capture-buttons">
-            <button className="capture-btn" disabled={picking} onClick={() => cameraInput.current?.click()}>
-              <span className="capture-icon">
-                <Icon name="camera" size={32} />
-              </span>
-              Scan with camera
-            </button>
-            <button className="capture-btn" disabled={picking} onClick={() => fileInput.current?.click()}>
-              <span className="capture-icon">
-                <Icon name="file" size={32} />
-              </span>
-              Choose photo or PDF
-            </button>
-          </div>
-        )}
-
-        {/* role="status" on each state of the scan banner: what the OCR pass
-            is doing, and what it found, is otherwise reported only by the
-            banner appearing on screen. It's a status rather than an alert
-            because none of it interrupts anything — the fields it fills in are
-            right below, and every one of them can still be edited by hand. */}
-        {picking && scanState !== 'scanning' && (
-          <div className="scan-banner" role="status">
-            <div className="spinner" />
-            Processing file…
-          </div>
-        )}
-        {scanState === 'scanning' && (
-          <div className="scan-banner" role="status">
-            <div className="spinner" />
-            Reading receipt… {scanPct}%
-          </div>
-        )}
-        {scanState === 'done' && (
-          <div className="scan-banner success" role="status">
-            {readFromText ? 'Details read from the PDF' : 'Details extracted'} — review and adjust below
-          </div>
-        )}
-        {scanState === 'failed' && (
-          <div className="scan-banner warn" role="status">
-            Couldn't read the receipt — enter details manually
-          </div>
-        )}
-        {captureError && (
-          <div className="scan-banner warn" role="alert">{captureError}</div>
-        )}
-        {saveError && (
-          <div className="scan-banner warn" role="alert">{saveError}</div>
-        )}
-        {invalid && (
-          <div className="scan-banner warn" role="alert" id={errorId}>
-            {invalid.message}
-          </div>
-        )}
-
-        <div className="field-grid">
-          <label className="field span-2">
-            <span>Title</span>
-            <input
-              ref={titleInput}
-              maxLength={MAX_FIELD_LENGTH}
-              placeholder="e.g. Team lunch"
-              aria-invalid={invalid?.field === 'title' || undefined}
-              aria-describedby={invalid?.field === 'title' ? errorId : undefined}
-              value={draft.title}
-              onChange={(e) => set({ title: e.target.value })}
-            />
-          </label>
-          <label className="field span-2">
-            <span>Merchant</span>
-            <input
-              maxLength={MAX_FIELD_LENGTH}
-              placeholder="e.g. Joe's Diner"
-              value={draft.merchant}
-              onChange={(e) => set({ merchant: e.target.value })}
-            />
-          </label>
-          <label className="field">
-            <span>Amount</span>
-            <input
-              ref={amountInput}
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              min="0"
-              placeholder="0.00"
-              aria-invalid={invalid?.field === 'amount' || undefined}
-              aria-describedby={invalid?.field === 'amount' ? errorId : undefined}
-              value={draft.amount}
-              onChange={(e) => set({ amount: e.target.value })}
-            />
-          </label>
-          <label className="field">
-            <span>Currency</span>
-            <input
-              ref={currencyInput}
-              maxLength={3}
-              placeholder="USD"
-              aria-invalid={invalid?.field === 'currency' || undefined}
-              aria-describedby={invalid?.field === 'currency' ? errorId : undefined}
-              value={draft.currency}
-              onChange={(e) => set({ currency: e.target.value.toUpperCase() })}
-            />
-          </label>
-          <label className="field span-2">
-            <span>Personal amount (pay back to company)</span>
-            <input
-              ref={personalAmountInput}
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              min="0"
-              max={draft.amount || undefined}
-              placeholder="0.00"
-              aria-invalid={invalid?.field === 'personalAmount' || undefined}
-              aria-describedby={invalid?.field === 'personalAmount' ? errorId : undefined}
-              value={draft.personalAmount}
-              onChange={(e) => set({ personalAmount: e.target.value })}
-            />
-          </label>
-          <label className="field">
-            <span>Date</span>
-            <input
-              ref={dateInput}
-              type="date"
-              aria-invalid={invalid?.field === 'date' || undefined}
-              aria-describedby={invalid?.field === 'date' ? errorId : undefined}
-              value={draft.date}
-              onChange={(e) => set({ date: e.target.value })}
-            />
-          </label>
-          <label className="field">
-            <span>Category</span>
-            <select value={draft.category} onChange={(e) => set({ category: e.target.value })}>
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field span-2">
-            <span>Notes</span>
-            <textarea
-              rows={3}
-              maxLength={MAX_FIELD_LENGTH}
-              placeholder="Optional details for the report"
-              value={draft.notes}
-              onChange={(e) => set({ notes: e.target.value })}
-            />
-          </label>
         </div>
       </main>
+
+      {zoomed && imageUrl && (
+        <div className="receipt-zoom-backdrop" onClick={() => setZoomed(false)}>
+          <div
+            ref={zoomRef}
+            className="receipt-zoom"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Receipt, full size"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button type="button" className="icon-btn receipt-zoom-close" aria-label="Close" onClick={() => setZoomed(false)}>
+              <Icon name="close" />
+            </button>
+            {/* Scrolls both ways, and the page's own pinch zoom works on it. */}
+            <div className="receipt-zoom-pages">
+              {[imageUrl, ...extraImageUrls].map((url, i) => (
+                <img key={url} src={url} alt={`Receipt, page ${i + 1}`} />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 }

@@ -276,6 +276,33 @@ describe('validateBackup', () => {
     await expect(validateBackup(asFile(bad))).rejects.toThrow(/malformed/i)
   })
 
+  it('restores an expense time and a report export and filed date, added in 1.25.0', async () => {
+    const { validateBackup } = await import('./backup')
+    const backup = validBackup({
+      reports: [{ id: 'r1', name: 'Trip', createdAt: 1, exportedAt: 1796900000000, filedAt: 1796990000000 }],
+    })
+    backup.expenses[0].time = '19:05'
+    const { reports, expenses } = await validateBackup(asFile(backup))
+    expect(reports[0]).toMatchObject({ exportedAt: 1796900000000, filedAt: 1796990000000 })
+    expect(expenses[0].time).toBe('19:05')
+  })
+
+  it('rejects a time no time field could write', async () => {
+    const { validateBackup } = await import('./backup')
+    const bad = validBackup()
+    bad.expenses[0].time = '25:61'
+    await expect(validateBackup(asFile(bad))).rejects.toThrow(/malformed/i)
+  })
+
+  it('rejects a report with a non-numeric filed date', async () => {
+    const { validateBackup } = await import('./backup')
+    const bad = validBackup({
+      // @ts-expect-error intentionally malformed for the test
+      reports: [{ id: 'r1', name: 'Trip', createdAt: 1, filedAt: 'yesterday' }],
+    })
+    await expect(validateBackup(asFile(bad))).rejects.toThrow(/malformed/i)
+  })
+
   it('accepts a report with valid exchange rates', async () => {
     const { validateBackup } = await import('./backup')
     const backup = validBackup({

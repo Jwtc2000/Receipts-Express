@@ -198,6 +198,40 @@ export async function deleteImage(id: string): Promise<void> {
   await db.delete('images', id)
 }
 
+// ---- Undo ----
+
+/** Records taken out by a delete, kept so the delete can be undone. */
+export interface Snapshot {
+  reports: Report[]
+  expenses: Expense[]
+  images: ReceiptImage[]
+}
+
+async function imagesOf(expenses: Expense[]): Promise<ReceiptImage[]> {
+  const db = await getDB()
+  const found = await Promise.all(expenses.flatMap(expenseImageIds).map((id) => db.get('images', id)))
+  return found.filter((img): img is ReceiptImage => !!img)
+}
+
+/** A report with its expenses and receipt pages, as a delete would remove them. */
+export async function snapshotReport(id: string): Promise<Snapshot> {
+  const report = await getReport(id)
+  const expenses = report ? await listExpenses(id) : []
+  return { reports: report ? [report] : [], expenses, images: await imagesOf(expenses) }
+}
+
+/** An expense with its receipt pages, as a delete would remove them. */
+export async function snapshotExpense(id: string): Promise<Snapshot> {
+  const expense = await getExpense(id)
+  const expenses = expense ? [expense] : []
+  return { reports: [], expenses, images: await imagesOf(expenses) }
+}
+
+/** Put back what a delete took, exactly as it was. */
+export async function restoreSnapshot(snapshot: Snapshot): Promise<void> {
+  await importBackupData(snapshot.reports, snapshot.expenses, snapshot.images)
+}
+
 // ---- Backup restore ----
 
 /**

@@ -1,7 +1,21 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Expense, Report } from '../types'
-import { ENTRY_YEAR_MESSAGE, formatMoney, formatTotal, isEntryDate, newId, todayIso } from '../types'
-import { listReports, listExpenses, saveReport, deleteReport } from '../db'
+import {
+  ENTRY_YEAR_MESSAGE,
+  compareIsoDates,
+  daysBetween,
+  formatMoney,
+  formatShortDate,
+  formatTime,
+  formatTotal,
+  formatTripRange,
+  isEntryDate,
+  isoDateOf,
+  newId,
+  todayIso,
+  tripRange,
+} from '../types'
+import { listReports, listExpenses, saveReport } from '../db'
 import {
   exportBackup,
   validateBackup,
@@ -27,21 +41,55 @@ interface ReportSummary {
   report: Report
   count: number
   totalDisplay: string
+  /** The trip's first and last day: its dates, or its receipts'. */
+  start: string
+  end: string
 }
 
 interface Props {
   onOpenReport: (id: string) => void
   onEditExpense: (reportId: string, expenseId: string) => void
+  /** Open the camera for a receipt that files itself by date. */
+  onScan?: () => void
 }
 
-export default function ReportList({ onOpenReport, onEditExpense }: Props) {
+/** Newest trip first; a report with no dates at all by when it was made. */
+function byTrip(a: ReportSummary, b: ReportSummary): number {
+  if (a.start && b.start) return compareIsoDates(b.start, a.start) || b.report.createdAt - a.report.createdAt
+  if (a.start || b.start) return a.start ? 1 : -1
+  return b.report.createdAt - a.report.createdAt
+}
+
+/** What a card says about where the report stands, if anything. */
+function reportStatus({ report, count, end }: ReportSummary): { text: string; tone: 'filed' | 'done' | 'due' } | null {
+  if (report.filedAt) return { text: `Filed ${formatShortDate(isoDateOf(report.filedAt))}`, tone: 'filed' }
+  if (report.exportedAt) return { text: `Exported ${formatShortDate(isoDateOf(report.exportedAt))}`, tone: 'done' }
+  if (count > 0 && end && isEntryDate(end)) {
+    const ago = daysBetween(end, todayIso())
+    if (ago >= 1) return { text: `Not exported · ended ${ago === 1 ? 'yesterday' : `${ago} days ago`}`, tone: 'due' }
+  }
+  return null
+}
+
+/** The meal allowance of the newest report that had one, to start a new report with. */
+function lastAllowance(summaries: ReportSummary[]): string {
+  const latest = [...summaries]
+    .filter((s) => (s.report.dailyMealAllowance ?? 0) > 0)
+    .sort((a, b) => b.report.createdAt - a.report.createdAt)[0]
+  return latest ? String(latest.report.dailyMealAllowance) : ''
+}
+
+export default function ReportList({ onOpenReport, onEditExpense, onScan }: Props) {
   const [summaries, setSummaries] = useState<ReportSummary[] | null>(null)
   const [allExpenses, setAllExpenses] = useState<Expense[]>([])
   const [reportNames, setReportNames] = useState<Map<string, string>>(new Map())
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
-  const [newStartDate, setNewStartDate] = useState(todayIso)
-  const [newEndDate, setNewEndDate] = useState(todayIso)
+  // Blank by default: a report made after the trip would otherwise start as
+  // today, and Day 1 would be wrong. Left blank, the report goes by the dates
+  // on its receipts (see tripRange).
+  const [newStartDate, setNewStartDate] = useState('')
+  const [newEndDate, setNewEndDate] = useState('')
   const [newMealAllowance, setNewMealAllowance] = useState('')
   // A trip date with a year outside what the app takes (see isEntryDate).
   const [newDateError, setNewDateError] = useState<string | null>(null)
@@ -49,7 +97,7 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
   const newStartDateBad = !!newDateError && !!newStartDate && !isEntryDate(newStartDate)
   const newEndDateBad = !!newDateError && !!newEndDate && !isEntryDate(newEndDate)
   const [backupBusy, setBackupBusy] = useState(false)
-  const [backupNote, setBackupNote] = useState<string | null>(null)
+  const [backupNote, setBackupNote] = useState<{ text: string; ok: boolean } | null>(null)
   const [backupTick, setBackupTick] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -92,8 +140,10 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
         report,
         count: expenses.length,
         totalDisplay: formatTotal(expenses),
+        ...tripRange(report, expenses),
       })
     }
+    result.sort(byTrip)
     setSummaries(result)
     setAllExpenses(flatExpenses)
     setReportNames(names)
@@ -119,7 +169,7 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
       return
     }
     const startDate = newStartDate
-    const endDate = newEndDate < startDate ? startDate : newEndDate
+    const endDate = startDate && newEndDate && newEndDate < startDate ? startDate : newEndDate
     const dailyMealAllowance = Math.max(0, parseFloat(newMealAllowance)) || 0
     const report: Report = {
       id: newId(),
@@ -132,8 +182,8 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
     }
     await saveReport(report)
     setNewName('')
-    setNewStartDate(todayIso())
-    setNewEndDate(todayIso())
+    setNewStartDate('')
+    setNewEndDate('')
     setNewMealAllowance('')
     setNewReportProject('')
     setNewDateError(null)
@@ -150,11 +200,11 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
       // accepted the file, not that it was kept (see the caveat on
       // shareOrDownloadFile in share.ts). Saying "saved" would tell the user
       // they have a copy that may not exist.
-      if (done) setBackupNote('Backup file created — check it saved')
+      if (done) setBackupNote({ text: 'Backup file created — check it saved', ok: true })
     } catch (err) {
       // A library too large for the file format says so in its own words;
       // "try again" would be advice that cannot work.
-      setBackupNote(err instanceof BackupTooLargeError ? err.message : 'Backup failed — try again')
+      setBackupNote({ text: err instanceof BackupTooLargeError ? err.message : 'Backup failed — try again', ok: false })
     } finally {
       setBackupBusy(false)
       setBackupTick((t) => t + 1)
@@ -206,7 +256,7 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
           : []),
       ].join('\n')
       if (!window.confirm(message)) {
-        setBackupNote('Restore cancelled — nothing was changed')
+        setBackupNote({ text: 'Restore cancelled — nothing was changed', ok: true })
         return
       }
       const committed = await commitBackup(plan)
@@ -221,8 +271,8 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
       const restored = `Restored ${reports} report${reports === 1 ? '' : 's'}, ${expenses} expense${expenses === 1 ? '' : 's'}`
       setBackupNote(
         committed.profile === 'failed'
-          ? `${restored} — but the profile in the backup couldn't be saved, so this device's own is unchanged`
-          : restored,
+          ? { text: `${restored} — but the profile in the backup couldn't be saved, so this device's own is unchanged`, ok: false }
+          : { text: restored, ok: true },
       )
       await refresh()
     } catch (err) {
@@ -230,26 +280,17 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
       // Showing that beats collapsing every failure into one guess about the
       // file, which left a user with a genuine backup no way to tell whether
       // they picked the wrong file or hit a size limit.
-      setBackupNote(
-        err instanceof Error && err.message
-          ? `Couldn't restore: ${err.message}`
-          : "Couldn't read that file — is it a Receipts Express backup?",
-      )
+      setBackupNote({
+        text:
+          err instanceof Error && err.message
+            ? `Couldn't restore: ${err.message}`
+            : "Couldn't read that file — is it a Receipts Express backup?",
+        ok: false,
+      })
     } finally {
       setBackupBusy(false)
       if (restoreInput.current) restoreInput.current.value = ''
     }
-  }
-
-  const removeReport = async (id: string, name: string) => {
-    if (
-      !window.confirm(
-        `Delete report "${name}" with all its expenses and receipts? This can't be undone. If you might need it later, back up or export it first.`,
-      )
-    )
-      return
-    await deleteReport(id)
-    await refresh()
   }
 
   return (
@@ -267,14 +308,6 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
           onClick={toggleSearch}
         >
           <Icon name={searchOpen ? 'close' : 'search'} size={22} />
-        </button>
-        <button
-          className="icon-btn"
-          aria-label={backupBusy ? 'Backing up…' : 'Back up receipts'}
-          onClick={() => void doBackup()}
-          disabled={backupBusy}
-        >
-          <Icon name="backup" size={22} />
         </button>
         <button className="icon-btn menu-btn" aria-label="Menu" onClick={() => setMenuOpen(true)}>
           <Icon name="menu" size={22} />
@@ -525,7 +558,13 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
                     <span className="report-card-text">
                       <h3>{expense.title || expense.merchant || 'Untitled expense'}</h3>
                       <p className="muted">
-                        {reportNames.get(expense.reportId) ?? 'Unknown report'} · {expense.date || 'No date'}
+                        {[
+                          reportNames.get(expense.reportId) ?? 'Unknown report',
+                          expense.date ? formatShortDate(expense.date) : 'No date',
+                          formatTime(expense.time),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </p>
                     </span>
                     <span className="report-total">{formatMoney(expense.amount, expense.currency)}</span>
@@ -542,46 +581,72 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
               <Icon name="receipt" size={52} />
             </div>
             <h2>No reports yet</h2>
-            <p className="muted">Create a report, then scan receipts into it.</p>
+            <p className="muted">
+              Scan a receipt and it starts a report for you, or make one first if you're about to travel.
+            </p>
           </div>
         ) : (
-          <ul className="report-list">
-            {summaries.map(({ report, count, totalDisplay }) => (
-              // Only the main area is the button, not the whole card: the card
-              // also holds the delete button, and a <button> may not contain
-              // another one — browsers resolve that nesting unpredictably.
-              // Keeping them siblings is also what lets the delete handler drop
-              // its stopPropagation, since there is no longer an outer click to
-              // stop.
-              <li key={report.id} className="report-card">
-                <button
-                  type="button"
-                  className="report-card-main"
-                  onClick={() => onOpenReport(report.id)}
-                >
-                  <span className="report-card-text">
-                    <h3>{report.name}</h3>
-                    <p className="muted">
-                      {count} expense{count === 1 ? '' : 's'}
-                      {report.projectNumber ? ` · ${report.projectNumber}` : ''}
-                    </p>
-                  </span>
-                  {/* The total is inside the button so a tap on it opens the
-                      report too; it used to sit beside the button and do nothing. */}
-                  <span className="report-total">{totalDisplay}</span>
-                </button>
-                <div className="report-card-side">
-                  <button
-                    className="icon-btn danger"
-                    aria-label={`Delete ${report.name}`}
-                    onClick={() => void removeReport(report.id, report.name)}
-                  >
-                    <Icon name="trash" size={18} />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <>
+            {(() => {
+              const open = summaries.filter((s) => !s.report.filedAt)
+              const filed = summaries.filter((s) => s.report.filedAt)
+              const card = (summary: ReportSummary) => {
+                const { report, count, totalDisplay, start, end } = summary
+                const status = reportStatus(summary)
+                const range = formatTripRange(start, end)
+                return (
+                  // The whole card is the button. Deleting moved into the
+                  // report's own menu, with Undo: a bin on every card, beside
+                  // the total, was one tap from losing a trip.
+                  <li key={report.id} className="report-card">
+                    <button type="button" className="report-card-main" onClick={() => onOpenReport(report.id)}>
+                      <span className="report-card-text">
+                        <h3>{report.name}</h3>
+                        <p className="muted">
+                          {[range, `${count} expense${count === 1 ? '' : 's'}`, report.projectNumber]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                        {status && <span className={`status-chip ${status.tone}`}>{status.text}</span>}
+                      </span>
+                      <span className="report-total">{totalDisplay}</span>
+                    </button>
+                  </li>
+                )
+              }
+              return (
+                <>
+                  {(open.length > 0 || creating) && (
+                    <div className="list-heading">
+                      <h2>Reports</h2>
+                      {!creating && (
+                        <button
+                          type="button"
+                          className="btn ghost small with-icon"
+                          onClick={() => {
+                            setNewReportProject(profile.projectNumber)
+                            setNewMealAllowance(lastAllowance(summaries))
+                            setCreating(true)
+                          }}
+                        >
+                          <Icon name="plus" size={16} /> New report
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {open.length > 0 && <ul className="report-list">{open.map(card)}</ul>}
+                  {filed.length > 0 && (
+                    <details className="filed-reports">
+                      <summary>
+                        Filed <span className="muted">({filed.length})</span>
+                      </summary>
+                      <ul className="report-list">{filed.map(card)}</ul>
+                    </details>
+                  )}
+                </>
+              )
+            })()}
+          </>
         )}
 
         {!query && summaries !== null && (() => {
@@ -608,13 +673,19 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
                     region that appears at the same moment as its message is
                     usually not announced at all — this one is already on
                     screen, next to the buttons that produce the message. */}
-                <p className="muted" role="status">
-                  {backupNote ??
-                    (last
-                      ? `Last backup ${new Date(last).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
-                      : hasData
-                        ? 'Never backed up — save a copy of your data'
-                        : 'Backs up all reports and receipt photos to a file')}
+                <p className="muted">
+                  {last
+                    ? `Last backup ${new Date(last).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
+                    : hasData
+                      ? 'Never backed up — save a copy of your data'
+                      : 'Backs up all reports and receipt photos to a file'}
+                </p>
+                {/* The result of a backup or a restore, on a line of its own
+                    rather than in place of the line above: "Restored 3
+                    reports" inside an orange "Back up your receipts" card read
+                    as a warning about the restore. */}
+                <p className={`backup-result${backupNote ? (backupNote.ok ? ' ok' : ' error') : ''}`} role="status">
+                  {backupNote?.text}
                 </p>
               </div>
               <div className="backup-actions">
@@ -647,6 +718,20 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
           )
         })()}
 
+        {!query && summaries !== null && summaries.length === 0 && !creating && (
+          <p className="center">
+            <button
+              type="button"
+              className="btn ghost small with-icon"
+              onClick={() => {
+                setNewReportProject(profile.projectNumber)
+                setCreating(true)
+              }}
+            >
+              <Icon name="plus" size={16} /> New report
+            </button>
+          </p>
+        )}
         {!query &&
           (creating ? (
             <form
@@ -664,6 +749,9 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
               />
+              <p className="muted form-hint">
+                Trip dates are optional. Left blank, the report uses the dates on its receipts.
+              </p>
               <div className="field-grid">
                 <label className="field">
                   <span>Trip start</span>
@@ -675,7 +763,7 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
                     onChange={(e) => {
                       setNewDateError(null)
                       setNewStartDate(e.target.value)
-                      if (newEndDate < e.target.value) setNewEndDate(e.target.value)
+                      if (newEndDate && newEndDate < e.target.value) setNewEndDate(e.target.value)
                     }}
                   />
                 </label>
@@ -683,7 +771,7 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
                   <span>Trip end</span>
                   <input
                     type="date"
-                    min={newStartDate}
+                    min={newStartDate || undefined}
                     aria-invalid={newEndDateBad || undefined}
                     aria-describedby={newEndDateBad ? newDateErrorId : undefined}
                     value={newEndDate}
@@ -736,15 +824,13 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
               </div>
             </form>
           ) : (
-            <button
-              className="fab"
-              onClick={() => {
-                setNewReportProject(profile.projectNumber)
-                setCreating(true)
-              }}
-            >
-              <Icon name="plus" size={20} />
-              New Report
+            // The app's main job, one tap from opening it: the camera opens at
+            // once and the receipt files itself into the report its date
+            // falls in (filing.ts). It used to take a report first, then five
+            // taps.
+            <button className="fab" onClick={() => onScan?.()}>
+              <Icon name="camera" size={20} />
+              Scan receipt
             </button>
           ))}
       </main>

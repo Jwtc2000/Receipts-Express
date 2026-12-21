@@ -7,8 +7,12 @@ import {
   formatDate,
   isEntryDate,
   sortExpensesByDate,
-  resolveDateAfterMove,
   todayIso,
+  isTimeOfDay,
+  formatTripRange,
+  formatShortDate,
+  tripRange,
+  daysBetween,
 } from './types'
 import type { Expense } from './types'
 
@@ -250,6 +254,28 @@ describe('sortExpensesByDate', () => {
     expect(sorted.map((e) => e.id)).toEqual(['a', 'b'])
   })
 
+  // Times came in 1.25.0, when the move arrows went: the order within a day
+  // is the order on the receipts, with the order they were added as the
+  // tie-break.
+  it('orders a day by time, ahead of the order the expenses were added', () => {
+    const sorted = sortExpensesByDate([
+      makeExpense({ id: 'dinner', date: '2026-07-18', time: '19:05', position: 0 }),
+      makeExpense({ id: 'lunch', date: '2026-07-18', time: '12:30', position: 1 }),
+      makeExpense({ id: 'breakfast', date: '2026-07-18', time: '07:45:10', position: 2 }),
+    ])
+    expect(sorted.map((e) => e.id)).toEqual(['breakfast', 'lunch', 'dinner'])
+  })
+
+  it('puts an expense with no time after the timed ones of its day, but before the next day', () => {
+    const sorted = sortExpensesByDate([
+      makeExpense({ id: 'next-day', date: '2026-07-19', time: '06:00', position: 0 }),
+      makeExpense({ id: 'hotel', date: '2026-07-18', position: 1 }),
+      makeExpense({ id: 'blank', date: '2026-07-18', time: '', position: 2 }),
+      makeExpense({ id: 'taxi', date: '2026-07-18', time: '22:10', position: 3 }),
+    ])
+    expect(sorted.map((e) => e.id)).toEqual(['taxi', 'hotel', 'blank', 'next-day'])
+  })
+
   it('sorts undated expenses after every dated one', () => {
     const sorted = sortExpensesByDate([
       makeExpense({ id: 'undated', date: '', position: 0 }),
@@ -266,53 +292,37 @@ describe('sortExpensesByDate', () => {
   })
 })
 
-describe('resolveDateAfterMove', () => {
-  it('adopts the date of the item before it', () => {
-    const list = [
-      makeExpense({ id: 'a', date: '2026-07-18' }),
-      makeExpense({ id: 'moved', date: '2026-07-19' }),
-      makeExpense({ id: 'c', date: '2026-07-20' }),
-    ]
-    expect(resolveDateAfterMove(list, 1)).toBe('2026-07-18')
+describe('isTimeOfDay', () => {
+  it('takes the times a time field writes', () => {
+    for (const t of ['00:00', '07:45', '23:59', '18:30:15']) expect(isTimeOfDay(t)).toBe(true)
   })
-
-  it('adopts the date of the item after it when moved to the very start', () => {
-    const list = [makeExpense({ id: 'moved', date: '2026-07-19' }), makeExpense({ id: 'b', date: '2026-07-20' })]
-    expect(resolveDateAfterMove(list, 0)).toBe('2026-07-20')
+  it('refuses anything else', () => {
+    for (const t of ['', '24:00', '7:45', '12:60', '12:30 PM', '12.30']) expect(isTimeOfDay(t)).toBe(false)
   })
+})
 
-  it('keeps its own date when it is still next to an expense of the same day', () => {
-    // Day 18, then two expenses on day 19, with the second moved up one place.
-    const list = [
-      makeExpense({ id: 'a', date: '2026-07-18' }),
-      makeExpense({ id: 'moved', date: '2026-07-19' }),
-      makeExpense({ id: 'c', date: '2026-07-19' }),
-    ]
-    expect(resolveDateAfterMove(list, 1)).toBe('2026-07-19')
+describe('trip dates on a card', () => {
+  const now = new Date(2026, 11, 21)
+  it('uses the report dates where set and the expense dates otherwise', () => {
+    const expenses = [{ date: '2026-12-15' }, { date: '' }, { date: '2026-12-12' }]
+    expect(tripRange({ startDate: '2026-12-10', endDate: '2026-12-16' }, expenses)).toEqual({ start: '2026-12-10', end: '2026-12-16' })
+    expect(tripRange({ startDate: '', endDate: '' }, expenses)).toEqual({ start: '2026-12-12', end: '2026-12-15' })
+    expect(tripRange({}, [])).toEqual({ start: '', end: '' })
   })
-
-  it('adopts the neighbouring day when moved fully across a day boundary', () => {
-    const list = [
-      makeExpense({ id: 'a', date: '2026-07-18' }),
-      makeExpense({ id: 'moved', date: '2026-07-19' }),
-      makeExpense({ id: 'b', date: '2026-07-18' }),
-      makeExpense({ id: 'c', date: '2026-07-19' }),
-    ]
-    expect(resolveDateAfterMove(list, 1)).toBe('2026-07-18')
+  it('ignores a mistyped year saved by an earlier version', () => {
+    expect(tripRange({ startDate: '0026-12-10' }, [{ date: '2026-12-12' }])).toEqual({ start: '2026-12-12', end: '2026-12-12' })
   })
-
-  it('keeps its own date when there is no dated neighbor', () => {
-    const list = [makeExpense({ id: 'only', date: '2026-07-19' })]
-    expect(resolveDateAfterMove(list, 0)).toBe('2026-07-19')
+  it('shortens a range in one month, and leaves off the current year', () => {
+    expect(formatTripRange('2026-12-14', '2026-12-17', now)).toMatch(/^Dec 14 – 17$/)
+    expect(formatTripRange('2026-11-30', '2026-12-03', now)).toMatch(/^Nov 30 – Dec 3$/)
+    expect(formatTripRange('2025-12-30', '2026-01-02', now)).toMatch(/^Dec 30, 2025 – Jan 2, 2026$/)
+    expect(formatTripRange('2025-03-01', '2025-03-04', now)).toMatch(/^Mar 1 – 4, 2025$/)
+    expect(formatTripRange('2026-12-14', '2026-12-14', now)).toBe(formatShortDate('2026-12-14', now))
+    expect(formatTripRange('', '', now)).toBe('')
   })
-
-  it('skips an undated neighbor before it and falls through to the one after', () => {
-    const list = [
-      makeExpense({ id: 'before', date: '' }),
-      makeExpense({ id: 'moved', date: '2026-07-19' }),
-      makeExpense({ id: 'after', date: '2026-07-20' }),
-    ]
-    expect(resolveDateAfterMove(list, 1)).toBe('2026-07-20')
+  it('counts days between two dates', () => {
+    expect(daysBetween('2026-12-17', '2026-12-21')).toBe(4)
+    expect(daysBetween('2026-12-21', '2026-12-17')).toBe(-4)
   })
 })
 

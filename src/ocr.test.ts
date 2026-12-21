@@ -110,6 +110,35 @@ describe('parseReceiptText dates', () => {
   })
 })
 
+describe('parseReceiptText time', () => {
+  it.each([
+    ['24-hour', 'Store\n2026-07-18 14:22', '14:22'],
+    ['with seconds', 'Store\n07/18/2026 14:22:09', '14:22'],
+    ['PM glued to the minutes', 'Mar14,2026, 10:25PM Receipt #10000001', '22:25'],
+    ['a.m. with dots', 'Store\nJul 18, 2026 7:05 a.m.', '07:05'],
+    ['12 AM as midnight', 'Store\n2026-07-18 12:10 AM', '00:10'],
+    ['12 PM as noon', 'Store\n2026-07-18 12:10 PM', '12:10'],
+  ])('reads a %s time', (_label, text, expected) => {
+    expect(parseReceiptText(text).time).toBe(expected)
+  })
+
+  it('prefers the time on the date line to one elsewhere', () => {
+    const text = ['Diner', 'Open 7:00 AM - 9:00 PM', 'Total 18.40', '07/18/2026 19:42']
+    expect(parseReceiptText(text.join('\n')).time).toBe('19:42')
+  })
+
+  it('falls back to the first time when no line has a date', () => {
+    expect(parseReceiptText('Cafe\nTime: 08:15\nTotal 4.50').time).toBe('08:15')
+  })
+
+  it('does not read an amount, an impossible time or a reference as one', () => {
+    expect(parseReceiptText('Store\nTotal 12.30').time).toBeUndefined()
+    expect(parseReceiptText('Store\n2026-07-18 25:10').time).toBeUndefined()
+    expect(parseReceiptText('Store\nRef 0412:3051').time).toBeUndefined()
+    expect(parseReceiptText('Store\n13:05 PM').time).toBeUndefined()
+  })
+})
+
 describe('parseReceiptText merchant', () => {
   it('keeps accented letters', () => {
     expect(parseReceiptText('Café Rouge\nTotal 4.50').merchant).toBe('Café Rouge')

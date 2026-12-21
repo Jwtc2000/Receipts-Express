@@ -5,32 +5,24 @@ import {
   formatMoney,
   formatTotal,
   formatDate,
+  formatShortDate,
+  formatTime,
+  formatTripRange,
+  isoDateOf,
   dayLabel,
   dayNumbersByDate,
   isEntryDate,
-  resolveDateAfterMove,
-  todayIso,
+  tripRange,
   usdTotal,
 } from '../types'
-import {
-  getReport,
-  saveReport,
-  listReports,
-  listExpenses,
-  saveExpense,
-  saveExpenses,
-  deleteExpense,
-  getImage,
-  nextPosition,
-} from '../db'
+import { getReport, saveReport, listExpenses, deleteReport, getImage, snapshotReport, restoreSnapshot } from '../db'
 import { exportReportPdf } from '../pdf'
 import { exportReportCsv } from '../csv'
 import { expenseMatches } from '../search'
-import { contrastText, rgbToCss } from '../colors'
-import { bannerColor, currentSeason } from '../season'
 import { foodBalanceForDate, formatFoodBalance, formatPersonalTotal } from '../mealAllowance'
 import { getProfile, type Profile } from '../profile'
 import { MAX_STRING_LENGTH } from '../backup'
+import { expenseIssues, ISSUE_LABEL, reportIssueLines } from '../readiness'
 import { useModal } from '../hooks/useModal'
 import { usePresence, DRAWER_EXIT_MS, POPOVER_EXIT_MS } from '../hooks/usePresence'
 import Icon from './icons'
@@ -43,9 +35,11 @@ interface Props {
   onBack: () => void
   onAddExpense: () => void
   onEditExpense: (expenseId: string) => void
+  /** The report was deleted; `undo` puts it back. */
+  onDeleted: (message: string, undo: () => Promise<void>) => void
 }
 
-export default function ReportView({ reportId, onBack, onAddExpense, onEditExpense }: Props) {
+export default function ReportView({ reportId, onBack, onAddExpense, onEditExpense, onDeleted }: Props) {
   const [report, setReport] = useState<Report | null>(null)
   // The latest report, including changes whose write has not finished. Each
   // save replaces the whole record, so two saves started from the same
@@ -83,11 +77,8 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
   }
   const [expenses, setExpenses] = useState<Expense[]>([])
   const [thumbs, setThumbs] = useState<Map<string, string>>(new Map())
-  const [otherReports, setOtherReports] = useState<Report[]>([])
-  const [movingId, setMovingId] = useState<string | null>(null)
   const [exporting, setExporting] = useState<'pdf' | 'csv' | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
-  const [reorderError, setReorderError] = useState<string | null>(null)
   const [exportMenuOpen, setExportMenuOpen] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
@@ -109,7 +100,6 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
   const tripEndBad = !!tripDateError && !tripDateOk(tripEndDraft, report?.endDate)
   const [profile, setProfile] = useState<Profile>(() => getProfile())
   const [exchangeRateDrafts, setExchangeRateDrafts] = useState<Record<string, string>>({})
-  const dragIndex = useRef<number | null>(null)
   const thumbsRef = useRef<Map<string, string>>(new Map())
   const tripStartInput = useRef<HTMLInputElement>(null)
   const tripEndInput = useRef<HTMLInputElement>(null)
@@ -139,7 +129,7 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
   const menuRef = useModal<HTMLElement>(menuOpen, () => closeMenu())
   // Kept on screen for the slide-out after menuOpen goes false; see usePresence.
   const menuShown = usePresence(menuOpen, DRAWER_EXIT_MS)
-  // modal: false — the export menu is a two-item popover hanging off its own
+  // modal: false — the export menu is a small popover hanging off its own
   // button, not a surface that covers the app. It keeps Escape and the focus
   // move; trapping Tab inside it and freezing the page scroll behind it were
   // both wrong for something this size.
@@ -159,7 +149,6 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
     setReport(r)
     const list = await listExpenses(reportId)
     setExpenses(list)
-    setOtherReports((await listReports()).filter((x) => x.id !== reportId))
 
     const next = new Map<string, string>()
     for (const e of list) {
@@ -203,11 +192,7 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
 
   const query = searchQuery.trim()
   const searching = searchOpen && query.length > 0
-  const visibleIndices: number[] = []
-  expenses.forEach((e, i) => {
-    if (!searching || expenseMatches(e, query)) visibleIndices.push(i)
-  })
-  const lastVisibleIndex = visibleIndices[visibleIndices.length - 1]
+  const visible = searching ? expenses.filter((e) => expenseMatches(e, query)) : expenses
 
   const toggleSearch = () => {
     if (searchOpen) setSearchQuery('')
@@ -215,106 +200,37 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
   }
 
   // ---- Day grouping ----
-  // "Day N" is the chronological rank of an expense's calendar date across
-  // the whole report, so it stays correct regardless of manual reordering
-  // or search filtering. A divider is shown above the first visible
-  // expense of each date.
-
+  // "Day N" is the calendar offset of an expense's date from the trip start
+  // (or its rank among the report's dates), so it stays the same under
+  // search. The list is in date and time order (listExpenses), so each date
+  // is one run; a banner opens each run, and one "No date" banner opens the
+  // undated expenses at the end.
   const dayNumberByDate = dayNumbersByDate(expenses, report?.startDate)
-  const dayDividerAt = new Set<number>()
-  {
-    let previousDate: string | null = null
-    for (const i of visibleIndices) {
-      const date = expenses[i].date
-      if (date && dayNumberByDate.has(date) && date !== previousDate) dayDividerAt.add(i)
-      if (date) previousDate = date
-    }
-  }
+  const lastVisibleIndex = visible.length - 1
 
-  // ---- Reordering ----
-
-  const persistOrder = async (list: Expense[]) => {
-    const renumbered = list.map((e, i) => ({ ...e, position: i }))
-    const previous = expenses
-    setExpenses(renumbered)
-    try {
-      await saveExpenses(renumbered)
-      setReorderError(null)
-    } catch {
-      // The optimistic reorder above already changed what's on screen —
-      // revert it so the displayed order matches what's actually persisted,
-      // instead of looking successfully reordered when it silently wasn't.
-      setExpenses(previous)
-      setReorderError("Couldn't save the new order — please try again.")
-    }
-  }
-
-  const moveBy = (index: number, delta: number) => {
-    const target = index + delta
-    if (target < 0 || target >= expenses.length) return
-    const list = [...expenses]
-    ;[list[index], list[target]] = [list[target], list[index]]
-    // Since the list is sorted by date, moving an expense past the edge of
-    // its day group means it's now part of the adjacent day — adopt that
-    // day's date so the sort order and the date stay consistent.
-    list[target] = { ...list[target], date: resolveDateAfterMove(list, target) }
-    void persistOrder(list)
-  }
-
-  const handleDrop = (dropIndex: number) => {
-    const from = dragIndex.current
-    dragIndex.current = null
-    if (from === null || from === dropIndex) return
-    const list = [...expenses]
-    const [moved] = list.splice(from, 1)
-    list.splice(dropIndex, 0, moved)
-    list[dropIndex] = { ...moved, date: resolveDateAfterMove(list, dropIndex) }
-    void persistOrder(list)
-  }
-
-  // ---- Move to another report ----
-
-  const moveToReport = async (expense: Expense, targetReportId: string) => {
-    const position = await nextPosition(targetReportId)
-    await saveExpense({ ...expense, reportId: targetReportId, position })
-    setMovingId(null)
-    await refresh()
-  }
-
-  const removeExpense = async (expense: Expense) => {
-    if (!window.confirm(`Delete "${expense.title || 'this expense'}" and its receipt? This can't be undone.`)) return
-    await deleteExpense(expense.id)
-    await refresh()
-  }
-
-  const doExportPdf = async () => {
+  const doExport = async (kind: 'pdf' | 'csv') => {
     if (!report || expenses.length === 0) return
     setExportMenuOpen(false)
     setExportError(null)
-    setExporting('pdf')
+    setExporting(kind)
     try {
-      await exportReportPdf(report, expenses)
+      const handedOver = await (kind === 'pdf' ? exportReportPdf(report, expenses) : exportReportCsv(report, expenses))
+      // Recorded only when the browser took the file, so "Exported" on the
+      // home screen means there is a file somewhere, not that one was built.
+      if (handedOver) await updateReport((latest) => ({ ...latest, exportedAt: Date.now() }))
     } catch {
       // A swallowed export error looks identical to success; surface it so the
-      // user doesn't walk away believing they have a PDF they don't.
-      setExportError("Couldn't create the PDF — please try again.")
+      // user doesn't walk away believing they have a file they don't.
+      setExportError(`Couldn't create the ${kind.toUpperCase()} — please try again.`)
     } finally {
       setExporting(null)
     }
   }
 
-  const doExportCsv = async () => {
-    if (!report || expenses.length === 0) return
-    setExportMenuOpen(false)
-    setExportError(null)
-    setExporting('csv')
-    try {
-      await exportReportCsv(report, expenses)
-    } catch {
-      setExportError("Couldn't create the CSV — please try again.")
-    } finally {
-      setExporting(null)
-    }
+  const startRename = () => {
+    if (!report) return
+    setNameDraft(report.name)
+    setRenaming(true)
   }
 
   const saveRename = async () => {
@@ -326,8 +242,11 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
 
   const openMenu = () => {
     if (!report) return
-    setTripStartDraft(report.startDate || todayIso())
-    setTripEndDraft(report.endDate || todayIso())
+    // A report may have no trip dates (they are optional since 1.25.0, and
+    // the card then shows its receipts' dates), so a blank stays blank
+    // rather than turning into today the moment the menu is closed.
+    setTripStartDraft(report.startDate ?? '')
+    setTripEndDraft(report.endDate ?? '')
     setMealAllowanceDraft(report.dailyMealAllowance ? String(report.dailyMealAllowance) : '')
     setTripDateError(null)
     // Re-read in case the saved project list was edited since this screen opened.
@@ -362,6 +281,25 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
     await updateReport((latest) => ({ ...latest, projectNumber }))
   }
 
+  const setFiled = async (filed: boolean) => {
+    await updateReport((latest) => {
+      if (filed) return { ...latest, filedAt: Date.now() }
+      const { filedAt: _filed, ...rest } = latest
+      return rest
+    })
+  }
+
+  const removeReport = async () => {
+    if (!report) return
+    // Kept in memory until the toast's Undo has gone: a question before the
+    // delete is answered by habit, an Undo after it by someone who can see
+    // what went.
+    const snapshot = await snapshotReport(report.id)
+    await deleteReport(report.id)
+    setMenuOpen(false)
+    onDeleted(`Deleted "${report.name}"`, () => restoreSnapshot(snapshot))
+  }
+
   const saveTripSettings = async () => {
     if (!report) return
     const dailyMealAllowance = Math.max(0, parseFloat(mealAllowanceDraft)) || 0
@@ -383,8 +321,8 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
       isEntryDate(startDate) && isEntryDate(tripEndDraft) && tripEndDraft < startDate ? startDate : tripEndDraft
     setTripEndDraft(endDate)
     await updateReport((latest) =>
-      startDate !== latest.startDate ||
-      endDate !== latest.endDate ||
+      startDate !== (latest.startDate ?? '') ||
+      endDate !== (latest.endDate ?? '') ||
       dailyMealAllowance !== (latest.dailyMealAllowance ?? 0)
         ? { ...latest, startDate, endDate, dailyMealAllowance }
         : null,
@@ -393,64 +331,32 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
 
   if (!report) return <p className="muted center">Loading…</p>
 
+  const range = tripRange(report, expenses)
+  const issueLines = reportIssueLines(report, expenses)
+  const details = [
+    formatTripRange(range.start, range.end),
+    // The allowance has no currency of its own (see mealAllowance.ts), so it
+    // is shown as the plain number that was typed.
+    report.dailyMealAllowance ? `Meals ${report.dailyMealAllowance.toLocaleString()}/day` : '',
+    report.projectNumber ?? '',
+  ].filter(Boolean)
+  const status = report.filedAt
+    ? `Filed ${formatShortDate(isoDateOf(report.filedAt))}`
+    : report.exportedAt
+      ? `Exported ${formatShortDate(isoDateOf(report.exportedAt))}`
+      : ''
+
   return (
     <>
       <header className="topbar">
         <HeaderPlanes />
-        <button className="icon-btn" onClick={onBack} aria-label="Back">
+        <button className="icon-btn" onClick={onBack} aria-label="Back to reports">
           <Icon name="chevron-left" size={22} />
         </button>
-        {renaming ? (
-          <form
-            className="rename-form"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void saveRename()
-            }}
-          >
-            {/* Capped like every other free-text field that reaches a stored
-                record, at the app's limit on typed text, which is kept below
-                what a restore accepts. */}
-            <input
-              autoFocus
-              aria-label="Report name"
-              maxLength={MAX_STRING_LENGTH}
-              value={nameDraft}
-              onChange={(e) => setNameDraft(e.target.value)}
-              onBlur={() => void saveRename()}
-            />
-          </form>
-        ) : (
-          <>
-            {/* The heading stays a heading. Tapping it still starts a rename,
-                since that gesture is what people already use, but the control
-                a keyboard or screen reader gets is the button beside it — a
-                heading with a click handler is reachable by neither. */}
-            <h1
-              className="report-title"
-              onClick={() => {
-                setNameDraft(report.name)
-                setRenaming(true)
-              }}
-              title="Tap to rename"
-            >
-              {report.name}
-            </h1>
-            {/* Icon-only, like every other control in this bar. A text label
-                here costs ~78px of fixed width, which at 320px crushed the
-                title to nothing and pushed the menu button off-screen. */}
-            <button
-              className="icon-btn"
-              aria-label={`Rename report "${report.name}"`}
-              onClick={() => {
-                setNameDraft(report.name)
-                setRenaming(true)
-              }}
-            >
-              <Icon name="edit" />
-            </button>
-          </>
-        )}
+        {/* The report's name is the page heading below the bar, where it has
+            the width to be read in full. In the bar it was cut to
+            "Memphi…" on a 390px phone, and at 320px the bar wrapped. */}
+        <span className="topbar-spacer" />
         {expenses.length > 0 && (
           <button
             className="icon-btn"
@@ -481,17 +387,31 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
                 ref={exportMenuRef}
                 inert={!exportMenuOpen || undefined}
               >
-                <button className="btn ghost small" onClick={() => void doExportPdf()}>
+                {issueLines.length > 0 ? (
+                  <div className="export-check">
+                    <p className="export-check-title">
+                      <Icon name="warning" size={14} /> Before you export
+                    </p>
+                    <ul>
+                      {issueLines.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <p className="export-check ok">Every expense has a date, an amount and a receipt.</p>
+                )}
+                <button className="btn ghost small" onClick={() => void doExport('pdf')}>
                   Export as PDF
                 </button>
-                <button className="btn ghost small" onClick={() => void doExportCsv()}>
+                <button className="btn ghost small" onClick={() => void doExport('csv')}>
                   Export as CSV
                 </button>
               </div>
             </>
           )}
         </div>
-        <button className="icon-btn" aria-label="Menu" onClick={openMenu}>
+        <button className="icon-btn" aria-label="Report menu" onClick={openMenu}>
           <Icon name="menu" size={20} />
         </button>
       </header>
@@ -516,11 +436,10 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
 
             <div className="drawer-section">
               {foreignCurrencies.length > 0 && (
-                <DrawerSection title="Total (USD)">
+                <DrawerSection title="Exchange rates">
                   <p className="muted">
-                    Manually-entered rates — 1 unit of foreign currency in US dollars. This app makes no
-                    network calls, so there's no live rate to fetch automatically. Used for this total and
-                    the PDF export's summary page.
+                    1 unit of each currency in US dollars. This app makes no network calls, so there's no
+                    live rate to look up. Used for the USD total here and on the PDF's summary page.
                   </p>
                   <div className="usd-total-display">
                     <strong>{formatMoney(usdConversion.total, 'USD')}</strong>
@@ -553,8 +472,8 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
               )}
               <DrawerSection title="Trip Dates">
                 <p className="muted">
-                  Sets Day 1 for this report's timeline and PDF export — expenses are grouped by the
-                  number of days since the trip start.
+                  Sets Day 1 for this report's timeline and PDF. Left blank, the report uses the dates on
+                  its receipts.
                 </p>
                 <div className="field-grid">
                   <label className="field">
@@ -582,7 +501,7 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
                     <input
                       ref={tripEndInput}
                       type="date"
-                      min={tripStartDraft}
+                      min={tripStartDraft || undefined}
                       aria-invalid={tripEndBad || undefined}
                       aria-describedby={tripEndBad ? tripDateErrorId : undefined}
                       value={tripEndDraft}
@@ -635,6 +554,30 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
                   </div>
                 )}
               </DrawerSection>
+
+              <DrawerSection title="Status">
+                <p className="muted">
+                  {report.exportedAt
+                    ? `Last exported ${new Date(report.exportedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.`
+                    : 'Not exported yet.'}{' '}
+                  Mark the report filed once it's in your expense system. Filed reports move to the bottom
+                  of the home screen.
+                </p>
+                <label className="toggle-row">
+                  <input type="checkbox" checked={!!report.filedAt} onChange={(e) => void setFiled(e.target.checked)} />
+                  <span>Filed</span>
+                </label>
+              </DrawerSection>
+
+              <DrawerSection title="Delete">
+                <p className="muted">
+                  Removes this report with all its expenses and receipts. You can undo it for a few
+                  seconds afterwards; after that it's gone unless you have a backup.
+                </p>
+                <button type="button" className="btn ghost small danger-btn" onClick={() => void removeReport()}>
+                  <Icon name="trash" size={16} /> Delete report
+                </button>
+              </DrawerSection>
             </div>
           </aside>
         </div>
@@ -660,21 +603,73 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
         </div>
       )}
 
+      <section className="report-heading">
+        {renaming ? (
+          <form
+            className="rename-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void saveRename()
+            }}
+          >
+            {/* Capped like every other free-text field that reaches a stored
+                record, at the app's limit on typed text, which is kept below
+                what a restore accepts. */}
+            <input
+              autoFocus
+              aria-label="Report name"
+              maxLength={MAX_STRING_LENGTH}
+              value={nameDraft}
+              onChange={(e) => setNameDraft(e.target.value)}
+              onBlur={() => void saveRename()}
+            />
+          </form>
+        ) : (
+          // The heading holds a real button, so renaming needs no pointer; the
+          // button inside a heading keeps the heading a heading.
+          <h1 className="report-title">
+            <button type="button" className="report-title-btn" onClick={startRename}>
+              {report.name}
+              <span className="report-title-edit" aria-hidden="true">
+                <Icon name="edit" size={16} />
+              </span>
+              <span className="sr-only"> (rename)</span>
+            </button>
+          </h1>
+        )}
+        {(details.length > 0 || status) && (
+          <button type="button" className="report-details" onClick={openMenu}>
+            {details.join(' · ')}
+            {status && <span className={`status-chip${report.filedAt ? ' filed' : ''}`}>{status}</span>}
+          </button>
+        )}
+      </section>
+
       <div className="report-summary-bar">
         <span>
           {searching
-            ? `${visibleIndices.length} of ${expenses.length} match${expenses.length === 1 ? '' : 'es'}`
+            ? `${visible.length} of ${expenses.length} match${expenses.length === 1 ? '' : 'es'}`
             : `${expenses.length} expense${expenses.length === 1 ? '' : 's'}`}
-          {!searching && report.projectNumber ? ` · ${report.projectNumber}` : ''}
         </span>
-        <strong>{totalDisplay}</strong>
+        <span className="report-summary-totals">
+          <strong>{totalDisplay}</strong>
+          {/* The figure the PDF prints for a report in more than one
+              currency. It was only inside the menu, so a report in pounds and
+              dollars showed "£14.20 + $0.00" here and nothing in dollars. */}
+          {foreignCurrencies.length > 0 && (
+            <button type="button" className="usd-line" onClick={openMenu}>
+              {usdConversion.missingRates.length > 0
+                ? `USD total needs a rate for ${usdConversion.missingRates.join(', ')}`
+                : `${formatMoney(usdConversion.total, 'USD')} in USD`}
+            </button>
+          )}
+        </span>
       </div>
 
       {personalTotal && (
         <div className="report-payback-bar">
-          <Icon name="warning" size={14} />
           <span>
-            Employee pays credit card company: <strong>{personalTotal}</strong>
+            Personal charges to repay: <strong>{personalTotal}</strong>
           </span>
         </div>
       )}
@@ -689,16 +684,6 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
         </div>
       )}
 
-      {reorderError && (
-        <div className="report-export-error" role="alert">
-          <Icon name="warning" size={14} />
-          <span>{reorderError}</span>
-          <button className="icon-btn" aria-label="Dismiss" onClick={() => setReorderError(null)}>
-            <Icon name="close" size={14} />
-          </button>
-        </div>
-      )}
-
       <main className="content">
         {expenses.length === 0 ? (
           <div className="empty-state">
@@ -708,7 +693,7 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
             <h2>No expenses yet</h2>
             <p className="muted">Scan your first receipt to get started.</p>
           </div>
-        ) : searching && visibleIndices.length === 0 ? (
+        ) : searching && visible.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">
               <Icon name="search" size={52} />
@@ -718,128 +703,87 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
           </div>
         ) : (
           <ol className="timeline">
-            {expenses.map((expense, index) => {
-              if (searching && !expenseMatches(expense, query)) return null
-              const dayNumber = dayDividerAt.has(index) ? dayNumberByDate.get(expense.date) : undefined
-              const dayBg = dayNumber !== undefined ? bannerColor(dayNumber, currentSeason()) : null
-              const foodBalance = report.dailyMealAllowance
-                ? foodBalanceForDate(expenses, expense.date, report.dailyMealAllowance)
-                : null
+            {visible.map((expense, index) => {
+              const previous = visible[index - 1]
+              const opensDay = !!expense.date && expense.date !== previous?.date
+              const opensUndated = !expense.date && (index === 0 || !!previous?.date)
+              const dayNumber = opensDay ? dayNumberByDate.get(expense.date) : undefined
+              const foodBalance =
+                opensDay && report.dailyMealAllowance
+                  ? foodBalanceForDate(expenses, expense.date, report.dailyMealAllowance)
+                  : null
+              const issues = expenseIssues(expense, report)
+              const time = formatTime(expense.time)
               return (
-              <Fragment key={expense.id}>
-              {dayNumber !== undefined && dayBg && (
-                <li
-                  className="day-divider"
-                  style={{ backgroundColor: rgbToCss(dayBg), color: rgbToCss(contrastText(dayBg)) }}
-                >
-                  <div className="day-divider-top">
-                    <span className="day-divider-label">{dayLabel(dayNumber)}</span>
-                    <span className="day-divider-date">{formatDate(expense.date)}</span>
-                  </div>
-                  {foodBalance && (
-                    <div className="day-divider-food">
-                      {foodBalance.over && <Icon name="warning" size={12} />}
-                      {formatFoodBalance(foodBalance)}
-                    </div>
-                  )}
-                </li>
-              )}
-              <li
-                className="timeline-item"
-                draggable={!searching}
-                onDragStart={() => {
-                  dragIndex.current = index
-                }}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={() => handleDrop(index)}
-              >
-                <div className="timeline-marker">
-                  <span className="timeline-dot" />
-                  {index !== lastVisibleIndex && <span className="timeline-line" />}
-                </div>
-
-                <div className="expense-card">
-                  {/* The title is a real button, so opening an expense no
-                      longer needs a pointer. The button sits inside the <h3>
-                      rather than around the whole row: a heading nested in a
-                      button is not exposed as a heading, and wrapping the row
-                      cost this screen every expense heading it had. Its
-                      ::after is stretched across .expense-card-body (see
-                      styles.css), so the tap target is still the whole row.
-                      The row's other controls are in .expense-actions below,
-                      outside the button — one may not contain another. */}
-                  <div className="expense-card-body">
-                    {expense.imageId && thumbs.get(expense.imageId) ? (
-                      <img className="expense-thumb" src={thumbs.get(expense.imageId)} alt="" />
-                    ) : (
-                      <div className="expense-thumb placeholder">
-                        <Icon name="receipt" size={24} />
+                <Fragment key={expense.id}>
+                  {dayNumber !== undefined && (
+                    <li className="day-divider">
+                      <div className="day-divider-top">
+                        <span className="day-divider-label">{dayLabel(dayNumber)}</span>
+                        <span className="day-divider-date">{formatDate(expense.date)}</span>
                       </div>
-                    )}
-                    <div className="expense-info">
-                      <h3>
-                        <button
-                          type="button"
-                          className="expense-open"
-                          onClick={() => onEditExpense(expense.id)}
-                        >
-                          <span className="expense-open-label">
-                            {expense.title || expense.merchant || 'Untitled expense'}
-                          </span>
-                        </button>
-                      </h3>
-                      <p className="muted">
-                        {expense.date || 'No date'} · {expense.category}
-                      </p>
-                    </div>
-                    <span className="expense-amount">
-                      {formatMoney(expense.amount, expense.currency)}
-                    </span>
-                  </div>
-
-                  <div className="expense-actions">
-                    {!searching && (
-                      <>
-                        <button className="icon-btn" onClick={() => moveBy(index, -1)} disabled={index === 0} aria-label="Move up">
-                          <Icon name="chevron-up" size={18} />
-                        </button>
-                        <button
-                          className="icon-btn"
-                          onClick={() => moveBy(index, 1)}
-                          disabled={index === expenses.length - 1}
-                          aria-label="Move down"
-                        >
-                          <Icon name="chevron-down" size={18} />
-                        </button>
-                      </>
-                    )}
-                    {otherReports.length > 0 && (
-                      <button
-                        className="icon-btn"
-                        onClick={() => setMovingId(movingId === expense.id ? null : expense.id)}
-                        aria-label="Move to another report"
-                      >
-                        <Icon name="swap" size={16} />
-                      </button>
-                    )}
-                    <button className="icon-btn danger" onClick={() => void removeExpense(expense)} aria-label="Delete">
-                      <Icon name="trash" size={17} />
-                    </button>
-                  </div>
-
-                  {movingId === expense.id && (
-                    <div className="move-picker">
-                      <span className="muted">Move to:</span>
-                      {otherReports.map((r) => (
-                        <button key={r.id} className="btn ghost small" onClick={() => void moveToReport(expense, r.id)}>
-                          {r.name}
-                        </button>
-                      ))}
-                    </div>
+                      {foodBalance && (
+                        <span className={`food-chip${foodBalance.over ? ' over' : ''}`}>
+                          {foodBalance.over && <Icon name="warning" size={12} />}
+                          {formatFoodBalance(foodBalance)}
+                        </span>
+                      )}
+                    </li>
                   )}
-                </div>
-              </li>
-              </Fragment>
+                  {opensUndated && (
+                    <li className="day-divider undated">
+                      <div className="day-divider-top">
+                        <span className="day-divider-label">No date</span>
+                        <span className="day-divider-date">Add a date so it lands on the right day</span>
+                      </div>
+                    </li>
+                  )}
+                  <li className="timeline-item">
+                    <div className="timeline-marker">
+                      <span className="timeline-dot" />
+                      {index !== lastVisibleIndex && <span className="timeline-line" />}
+                    </div>
+
+                    <div className="expense-card">
+                      {/* The title is a real button, so opening an expense
+                          needs no pointer. Its ::after is stretched across
+                          the card (see styles.css), so the tap target is the
+                          whole card. Moving and deleting live in the editor,
+                          which the card opens: the row of arrows that used
+                          to sit under every card took 40% of its height and
+                          was easy to hit by accident. */}
+                      <div className="expense-card-body">
+                        {expense.imageId && thumbs.get(expense.imageId) ? (
+                          <img className="expense-thumb" src={thumbs.get(expense.imageId)} alt="" />
+                        ) : (
+                          <div className="expense-thumb placeholder">
+                            <Icon name="receipt" size={22} />
+                          </div>
+                        )}
+                        <div className="expense-info">
+                          <h3>
+                            <button type="button" className="expense-open" onClick={() => onEditExpense(expense.id)}>
+                              <span className="expense-open-label">
+                                {expense.title || expense.merchant || 'Untitled expense'}
+                              </span>
+                            </button>
+                          </h3>
+                          <p className="muted">{[time, expense.category].filter(Boolean).join(' · ')}</p>
+                          {issues.length > 0 && (
+                            <p className="expense-flags">
+                              {issues.map((issue) => (
+                                <span key={issue} className="flag">
+                                  {ISSUE_LABEL[issue]}
+                                </span>
+                              ))}
+                            </p>
+                          )}
+                        </div>
+                        <span className="expense-amount">{formatMoney(expense.amount, expense.currency)}</span>
+                      </div>
+                    </div>
+                  </li>
+                </Fragment>
               )
             })}
           </ol>
@@ -853,3 +797,4 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
     </>
   )
 }
+
