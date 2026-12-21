@@ -5,8 +5,11 @@ import { isTimeOfDay, todayIso } from './types'
 import { blobToDataURL } from './image'
 import { shareOrDownloadFile } from './share'
 
+// The app's name before it became Fareleaf in 1.27.0, kept on purpose: this is
+// what every earlier version checks a backup for, so changing it would stop them
+// restoring a backup made today. It is never shown to anyone.
 const APP_ID = 'receipts-express'
-// Backups written before the rename carry the old id; still accepted on import.
+// Backups written before the first rename carry this id; still accepted on import.
 const LEGACY_APP_IDS = ['best-receipts']
 
 export interface BackupFile {
@@ -383,7 +386,7 @@ export async function validateBackup(file: File): Promise<BackupPlan> {
   // used to be reported as "isn't valid JSON", which sent the owner of a
   // perfectly good backup looking for the wrong problem.
   if (file.size > MAX_FILE_BYTES) {
-    throw new Error('That file is larger than any Receipts Express backup can be')
+    throw new Error('That file is larger than any Fareleaf backup can be')
   }
   let text: string
   try {
@@ -394,15 +397,15 @@ export async function validateBackup(file: File): Promise<BackupPlan> {
   try {
     parsed = JSON.parse(text)
   } catch {
-    throw new Error("That file isn't valid JSON, so it isn't a Receipts Express backup")
+    throw new Error("That file isn't valid JSON, so it isn't a Fareleaf backup")
   }
-  if (!isPlainObject(parsed)) throw new Error('Not a Receipts Express backup file')
+  if (!isPlainObject(parsed)) throw new Error('Not a Fareleaf backup file')
 
   const app = parsed.app
   const known = typeof app === 'string' && (app === APP_ID || LEGACY_APP_IDS.includes(app))
-  if (!known) throw new Error('Not a Receipts Express backup file')
+  if (!known) throw new Error('Not a Fareleaf backup file')
   if (typeof parsed.version === 'number' && parsed.version > BACKUP_VERSION) {
-    throw new Error('This backup was made by a newer version of Receipts Express — update the app, then restore it')
+    throw new Error('This backup was made by a newer version of Fareleaf — update the app, then restore it')
   }
   if (!Array.isArray(parsed.reports)) throw new Error('Backup file is missing its reports list')
 
@@ -641,9 +644,9 @@ export async function exportBackup(): Promise<boolean> {
   const blob = await buildBackupBlob()
   // The local date, as everywhere else in the app. The UTC date named an
   // evening backup west of Greenwich after tomorrow.
-  const name = `receipts-express-backup-${todayIso()}.json`
+  const name = `fareleaf-backup-${todayIso()}.json`
   const file = new File([blob], name, { type: 'application/json' })
-  const handedOff = await shareOrDownloadFile(file, 'Receipts Express backup')
+  const handedOff = await shareOrDownloadFile(file, 'Fareleaf backup')
   if (handedOff) {
     localStorage.setItem(LAST_BACKUP_KEY, String(Date.now()))
     localStorage.removeItem(BACKUP_WARNING_DISMISSED_KEY)

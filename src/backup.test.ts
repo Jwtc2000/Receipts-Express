@@ -547,7 +547,7 @@ describe('validateBackup record and size ceilings', () => {
     const { validateBackup } = await import('./backup')
     const text = vi.fn()
     const huge = { size: 600 * 1024 * 1024 + 1, text } as unknown as File
-    await expect(validateBackup(huge)).rejects.toThrow(/larger than any Receipts Express backup/)
+    await expect(validateBackup(huge)).rejects.toThrow(/larger than any Fareleaf backup/)
     expect(text).not.toHaveBeenCalled()
   })
 

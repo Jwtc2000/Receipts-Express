@@ -108,7 +108,7 @@ export async function exportReportPdf(report: Report, expenses: Expense[]): Prom
   )
 
   // The exported PDF is read by someone the app never meets — an expense
-  // approver, a bookkeeper, an auditor — who never opened Receipts Express
+  // approver, a bookkeeper, an auditor — who never opened Fareleaf
   // and never accepted its terms. Every figure on this page was either typed
   // by the user or read off a photograph by OCR, and nothing checks either
   // against the receipt. This line is the only place that reaches that

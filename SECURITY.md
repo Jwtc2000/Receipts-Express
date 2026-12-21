@@ -111,7 +111,7 @@ a new window. This app only ever asks jsPDF for the file
 
 ## Durability note
 
-Receipts Express is a **capture-and-export tool, not an archive**. Data
+Fareleaf is a **capture-and-export tool, not an archive**. Data
 lives in your browser's IndexedDB, which the browser (or you) can clear —
 there is no cloud backup. Export your PDF/CSV promptly once a report is
 complete rather than relying on the app as long-term storage. On iOS in

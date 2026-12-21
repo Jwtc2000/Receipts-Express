@@ -1,12 +1,12 @@
-# Project Review & Governance Checklist: Receipts Express
+# Project Review & Governance Checklist: Fareleaf
 
-This checklist prepares the **Receipts Express** application for governance review and departmental pilot approval. It is structured after the [AI Pilot Program Template](https://github.com/arigatoexpress/AI-Efficiency/blob/main/docs/pilot-program-template.md) published in the public GitHub repository [arigatoexpress/AI-Efficiency](https://github.com/arigatoexpress/AI-Efficiency) — credit to that project for the checklist format this review is based on. The answers below are the author's own self-assessment; no organization has reviewed or accepted them. Nothing here should be read as FedEx approval, endorsement, or affiliation — Receipts Express is an independent personal project (see the README's [Disclaimer & Data Guidance](../../README.md#disclaimer--data-guidance) section).
+This checklist prepares the **Fareleaf** application for governance review and departmental pilot approval. It is structured after the [AI Pilot Program Template](https://github.com/arigatoexpress/AI-Efficiency/blob/main/docs/pilot-program-template.md) published in the public GitHub repository [arigatoexpress/AI-Efficiency](https://github.com/arigatoexpress/AI-Efficiency) — credit to that project for the checklist format this review is based on. The answers below are the author's own self-assessment; no organization has reviewed or accepted them. Nothing here should be read as FedEx approval, endorsement, or affiliation — Fareleaf is an independent personal project (see the README's [Disclaimer & Data Guidance](../../README.md#disclaimer--data-guidance) section).
 
 ---
 
 ## 1. Project Basics
 
-* **Project Name**: Receipts Express — standardized receipt-to-PDF capture
+* **Project Name**: Fareleaf — standardized receipt-to-PDF capture
 * **Owner**: TBD — proposing department's pilot sponsor
 * **Audience**: Employees who travel and file expense reports
 * **Problem Statement**: Travel expense filing is slow and error-prone when receipts are kept loose (paper or camera roll) until trip's end, then manually reconstructed into a report.

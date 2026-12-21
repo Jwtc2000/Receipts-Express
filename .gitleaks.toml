@@ -1,4 +1,4 @@
-title = "Receipts Express gitleaks config"
+title = "Fareleaf gitleaks config"
 
 # Start from gitleaks' full built-in secret-detection ruleset, then extend it
 # with privacy rules below. This repo is public, so leaking a contributor's

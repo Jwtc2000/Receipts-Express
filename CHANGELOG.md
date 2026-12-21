@@ -8,6 +8,22 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.27.0] - 2026-12-21
+
+### Changed
+- Receipts Express is now called Fareleaf, with a new logo and app icon. Your
+  reports, receipts and settings stay where they are, and the web address is
+  the same.
+- Backups are named `fareleaf-backup-<date>.json`. Every backup made by an
+  earlier version still restores, and earlier versions can still restore a
+  backup made by this one.
+- The terms and privacy policy carry the new name and today's date, so the app
+  asks you to agree to them once more. That screen also explains the rename.
+
+An icon already on a phone's home screen may keep the old name and picture. It
+still opens the app. On an iPhone, deleting it to add it again erases the
+receipts stored with it, so make a backup first and restore it afterwards.
+
 ## [1.26.1] - 2026-12-21
 
 ### Fixed

@@ -198,8 +198,8 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['icons/icon.svg'],
       manifest: {
-        name: 'Receipts Express',
-        short_name: 'Receipts Express',
+        name: 'Fareleaf',
+        short_name: 'Fareleaf',
         description: 'Scan receipts, organize expense reports, export polished PDFs.',
         // The install identity, and the one field here that must never change.
         // A browser uses `id` to decide whether an install it is looking at is

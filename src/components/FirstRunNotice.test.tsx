@@ -29,6 +29,17 @@ describe('FirstRunNotice', () => {
     expect(dialog).toHaveAccessibleName('Before you start')
   })
 
+  it('tells someone who accepted before the rename that this is the same app', () => {
+    localStorage.setItem(
+      'br.termsAccepted',
+      JSON.stringify({ version: '2026-11-23.4', acceptedAt: '2026-11-24T10:00:00.000Z' }),
+    )
+    render(<FirstRunNotice />)
+
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Receipts Express is now Fareleaf')
+    expect(screen.getByText(/deleting it can erase your receipts/)).toBeInTheDocument()
+  })
+
   it('puts the assent notice and both policy links above the button', () => {
     render(<FirstRunNotice />)
 

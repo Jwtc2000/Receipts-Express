@@ -90,7 +90,7 @@ describe('legal pages', () => {
     expect(html).toMatch(/^<!DOCTYPE html>/)
     expect(html).toMatch(/<html lang="en">/)
     expect(html).toMatch(/<\/html>\s*$/)
-    expect(html).toMatch(/<title>Receipts Express — /)
+    expect(html).toMatch(/<title>Fareleaf — /)
   })
 
   // A privacy policy that itself reaches out to a third party would

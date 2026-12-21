@@ -235,7 +235,7 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
         text:
           err instanceof Error && err.message
             ? `Couldn't restore: ${err.message}`
-            : "Couldn't read that file — is it a Receipts Express backup?",
+            : "Couldn't read that file — is it a Fareleaf backup?",
         ok: false,
       })
     } finally {
@@ -287,7 +287,7 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
       <header className="topbar">
         <HeaderPlanes />
         <div className="topbar-title">
-          <h1 className="logo-heading" title="Receipts Express">
+          <h1 className="logo-heading" title="Fareleaf">
             <LogoTitle />
           </h1>
         </div>
@@ -449,7 +449,7 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
 
               <DrawerSection title="About">
                 <p>
-                  Receipts Express scans your receipts with on-device OCR, organizes them into expense
+                  Fareleaf scans your receipts with on-device OCR, organizes them into expense
                   reports, and exports polished PDFs.
                 </p>
                 <p>
@@ -506,6 +506,7 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
                     Consumer Health Data Privacy Policy
                   </a>
                 </p>
+                <p className="muted">Fareleaf was called Receipts Express before version 1.27.0.</p>
                 <p className="muted">
                   Version {__APP_VERSION__}{' '}
                   <span style={{ fontSize: '0.8em', opacity: 0.7 }}>({__COMMIT_HASH__})</span>

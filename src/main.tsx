@@ -42,7 +42,7 @@ function Root() {
   // cannot keep working without reloading onto the new version.
   useEffect(() => {
     const onVersionChange = () => {
-      if (window.confirm('Receipts Express was updated in another tab. Reload this tab to keep using it?')) {
+      if (window.confirm('Fareleaf was updated in another tab. Reload this tab to keep using it?')) {
         window.location.reload()
       }
     }
