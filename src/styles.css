@@ -2666,3 +2666,134 @@ body {
 .undo-toast .icon-btn {
   color: #fff;
 }
+
+/* ---- Restore prompt ----
+   A sheet from the bottom on a phone, a centred box on a wider screen. The
+   lines that say something will be lost or replaced carry the warning colour,
+   so they don't read like the rest. */
+
+.restore-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: rgba(15, 23, 42, 0.6);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.restore-sheet {
+  background: var(--card);
+  width: 100%;
+  max-width: 480px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  border-radius: var(--radius) var(--radius) 0 0;
+  box-shadow: 0 -8px 32px rgba(15, 23, 42, 0.25);
+  padding: 22px 20px calc(env(safe-area-inset-bottom, 0px) + 20px);
+}
+
+@media (min-width: 600px) {
+  .restore-backdrop {
+    align-items: center;
+    padding: 20px;
+  }
+
+  .restore-sheet {
+    border-radius: var(--radius);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .restore-sheet {
+    animation: sheet-up 0.32s var(--ease-out);
+  }
+}
+
+.restore-sheet h2 {
+  font-size: 1.15rem;
+  margin-bottom: 4px;
+}
+
+.restore-holds {
+  margin: 12px 0 8px;
+  font-weight: 600;
+}
+
+.restore-lines {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.restore-lines li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.restore-lines li.warn {
+  color: var(--orange-text);
+  background: var(--orange-light);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.restore-lines li.warn svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.restore-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.restore-actions .btn {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.btn.primary.danger-fill {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #fff;
+}
+
+/* ---- Recent currencies in the expense editor ---- */
+
+.currency-chips {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: start;
+  gap: 8px;
+  margin-top: -4px;
+}
+
+.currency-chip {
+  min-height: 36px;
+  min-width: 56px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--field-border);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+
+.currency-chip[aria-pressed='true'] {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: #fff;
+}

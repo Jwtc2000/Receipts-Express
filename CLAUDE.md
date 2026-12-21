@@ -8,7 +8,7 @@ years. A change must not lose any of it, refuse to restore it, or quietly change
 1. **A new version restores every backup any earlier version wrote.** Never make a check in the restore
    path stricter (`validateBackup` and the `isValid*` functions in `src/backup.ts`). If an old value cannot
    be stored as it is, repair it and say so in the restore prompt (`BackupPlan.counts`, shown by
-   `ReportList.tsx`). Refuse a whole file only when no version of the app could have written it.
+   `RestoreSheet.tsx`). Refuse a whole file only when no version of the app could have written it.
 2. **Every backup the app writes passes its own restore**, including one made today from records an old
    version saved.
 3. **A new stored field needs all of these in the same pull request:** the type in `src/types.ts` (or

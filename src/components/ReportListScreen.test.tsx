@@ -6,8 +6,8 @@ import { SAMPLE_EXPENSES, SAMPLE_REPORT } from '../test/sampleReport'
 import type { Expense, Report } from '../types'
 
 // The home screen, rendered whole against a fake IndexedDB. The backup and
-// restore code runs for real; only the share sheet, where a backup file
-// leaves the app, and the browser's confirm() are replaced. Every name and
+// restore code runs for real, answered through the app's own restore sheet;
+// only the share sheet, where a backup file leaves the app, is replaced. Every name and
 // figure here is invented.
 
 const { shareOrDownloadFile } = vi.hoisted(() => ({ shareOrDownloadFile: vi.fn() }))
@@ -216,26 +216,32 @@ describe('restoring a backup', () => {
     fireEvent.change(restoreInput(container), { target: { files: [file] } })
   }
 
+  /** The restore sheet, once the picked file has been checked. */
+  const restoreSheet = () => screen.findByRole('dialog', { name: 'Restore this backup?' })
+
+  async function answer(button: 'Cancel' | 'Restore' | 'Replace and restore') {
+    fireEvent.click(within(await restoreSheet()).getByRole('button', { name: button }))
+  }
+
   it('says everything the restore will do before doing any of it', async () => {
     const { container } = await renderList({ reports: [SAMPLE_REPORT] })
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const confirm = vi.spyOn(window, 'confirm')
     await pick(container, asFile(oldBackup))
-    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
-
-    const prompt = confirm.mock.calls[0][0] as string
-    expect(prompt).toMatch(/^Restore this backup, taken /)
-    expect(prompt).toContain('It holds 2 reports and 3 expenses.')
-    expect(prompt).toContain('1 record already on this device will be replaced by the copy in the backup')
-    expect(prompt).toContain('1 receipt page the expenses refer to is not in this file, so it will be missing after the restore.')
-    expect(prompt).toContain("1 expense in this file belongs to a report the file doesn't have, so it will be left out.")
-    expect(prompt).toContain("1 expense has an amount this file couldn't hold, so it will be restored as 0.")
-    expect(prompt).toContain("1 report has a daily meal allowance this file couldn't hold, so it will be restored with none.")
-    expect(prompt).toContain('project numbers saved on this device will be replaced by the ones in the backup')
+    const prompt = await restoreSheet()
+    // Asked in the app's own sheet since 1.26.0, not the browser's box.
+    expect(confirm).not.toHaveBeenCalled()
+    expect(prompt).toHaveTextContent(/Taken /)
+    expect(prompt).toHaveTextContent('It holds 2 reports and 3 expenses.')
+    expect(prompt).toHaveTextContent('1 record already on this device will be replaced by the copy in the backup')
+    expect(prompt).toHaveTextContent('1 receipt page the expenses refer to is not in this file, so it will be missing after the restore.')
+    expect(prompt).toHaveTextContent("1 expense in this file belongs to a report the file doesn't have, so it will be left out.")
+    expect(prompt).toHaveTextContent("1 expense has an amount this file couldn't hold, so it will be restored as 0.")
+    expect(prompt).toHaveTextContent("1 report has a daily meal allowance this file couldn't hold, so it will be restored with none.")
+    expect(prompt).toHaveTextContent('project numbers saved on this device will be replaced by the ones in the backup')
   })
 
   it('counts in the plural, and says when nothing will be replaced', async () => {
     const { container } = await renderList()
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await pick(
       container,
       asFile({
@@ -251,21 +257,22 @@ describe('restoring a backup', () => {
         profile: undefined,
       }),
     )
-    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
-    const prompt = confirm.mock.calls[0][0] as string
-    expect(prompt).toContain('No report or expense already on this device will be replaced.')
-    expect(prompt).toContain('2 receipt pages the expenses refer to are not in this file, so they will be missing')
-    expect(prompt).toContain("2 expenses in this file belong to a report the file doesn't have, so they will be left out.")
-    expect(prompt).toContain("2 expenses have amounts this file couldn't hold, so they will be restored as 0.")
-    expect(prompt).toContain("2 reports have daily meal allowances this file couldn't hold")
-    expect(prompt).not.toContain('project numbers')
+    const prompt = await restoreSheet()
+    expect(prompt).toHaveTextContent('No report or expense already on this device will be replaced.')
+    expect(prompt).toHaveTextContent('2 receipt pages the expenses refer to are not in this file, so they will be missing')
+    expect(prompt).toHaveTextContent("2 expenses in this file belong to a report the file doesn't have, so they will be left out.")
+    expect(prompt).toHaveTextContent("2 expenses have amounts this file couldn't hold, so they will be restored as 0.")
+    expect(prompt).toHaveTextContent("2 reports have daily meal allowances this file couldn't hold")
+    expect(prompt).not.toHaveTextContent('project numbers')
+    expect(within(prompt).getByRole('button', { name: 'Restore' })).toBeInTheDocument()
   })
 
   it('changes nothing when the restore is cancelled', async () => {
     const { container, db } = await renderList({ reports: [SAMPLE_REPORT] })
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
     await pick(container, asFile(oldBackup))
+    await answer('Cancel')
     await waitFor(() => expect(backupNote()).toHaveTextContent('Restore cancelled — nothing was changed'))
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect((await db.getReport(SAMPLE_REPORT.id))?.name).toBe(SAMPLE_REPORT.name)
     expect(await db.getReport('restored-report')).toBeUndefined()
     expect(localStorage.getItem('br.profile')).toBeNull()
@@ -273,8 +280,9 @@ describe('restoring a backup', () => {
 
   it('restores, repairing what it said it would, and shows the result', async () => {
     const { container, db } = await renderList({ reports: [SAMPLE_REPORT] })
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     await pick(container, asFile(oldBackup))
+    // A report on this device is replaced, and the button says so.
+    await answer('Replace and restore')
     await waitFor(() => expect(backupNote()).toHaveTextContent('Restored 2 reports, 3 expenses'))
 
     // The note is set before the list is read again, so wait for the list.
@@ -293,8 +301,8 @@ describe('restoring a backup', () => {
   it('shows the restored profile in the menu, not the one from before', async () => {
     localStorage.setItem('br.profile', JSON.stringify({ name: 'Before Restore' }))
     const { container } = await renderList()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     await pick(container, asFile(oldBackup))
+    await answer('Restore')
     await waitFor(() => expect(backupNote()).toHaveTextContent(/^Restored/))
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
     const name = await screen.findByPlaceholderText('Jane Doe')
@@ -316,6 +324,7 @@ describe('restoring a backup', () => {
     await waitFor(() => expect(backupNote()).toHaveTextContent('Not a Receipts Express backup file'))
 
     expect(confirm).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(await db.listReports()).toHaveLength(1)
   })
 })

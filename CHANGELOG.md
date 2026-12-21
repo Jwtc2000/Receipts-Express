@@ -8,6 +8,20 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.26.0] - 2026-12-21
+
+### Changed
+- Restoring a backup asks in the app's own sheet instead of the browser's
+  confirm box. It says when the backup was taken and what it holds, and
+  anything that will be replaced or lost stands out in the warning colour.
+  Cancel comes first, so it is where the keyboard lands. When the restore
+  would replace records already on this device, the button says "Replace and
+  restore".
+
+### Added
+- The expense editor offers the currencies used most recently as one-tap
+  choices under the Currency field, once more than one currency is in use.
+
 ## [1.25.0] - 2026-12-21
 
 ### Added

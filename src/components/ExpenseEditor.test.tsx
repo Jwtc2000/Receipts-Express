@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Expense } from '../types'
 
@@ -708,5 +708,31 @@ describe('ExpenseEditor in 1.25.0', () => {
     await user.click(screen.getByRole('button', { name: /save and scan next/i }))
     expect(onScanNext).not.toHaveBeenCalled()
     expect(await screen.findByRole('alert')).toHaveTextContent('Enter the amount')
+  })
+
+  it('offers the currencies used recently as one-tap choices', async () => {
+    db.listAllExpenses.mockResolvedValue([
+      baseExpense({ id: 'a', currency: 'USD', createdAt: 3 }),
+      baseExpense({ id: 'b', reportId: 'other', currency: 'eur', createdAt: 9 }),
+      baseExpense({ id: 'c', reportId: 'other', currency: 'C$', createdAt: 8 }),
+      baseExpense({ id: 'd', reportId: 'other', currency: 'GBP', createdAt: 7 }),
+    ])
+    const user = userEvent.setup()
+    render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+    const group = await screen.findByRole('group', { name: 'Recent currencies' })
+    // Newest first, typed codes upper-cased, and a code no rate can be set for left out.
+    expect([...group.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['EUR', 'GBP', 'USD'])
+    expect(within(group).getByRole('button', { name: 'USD' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(within(group).getByRole('button', { name: 'GBP' }))
+    expect(screen.getByLabelText('Currency')).toHaveValue('GBP')
+    expect(within(group).getByRole('button', { name: 'GBP' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('shows no currency choices while only one currency is in use', async () => {
+    db.listAllExpenses.mockResolvedValue([baseExpense({ id: 'a', currency: 'USD', createdAt: 3 })])
+    render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+    await screen.findByLabelText('Currency')
+    await waitFor(() => expect(db.listAllExpenses).toHaveBeenCalled())
+    expect(screen.queryByRole('group', { name: 'Recent currencies' })).toBeNull()
   })
 })
