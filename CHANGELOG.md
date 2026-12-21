@@ -8,6 +8,20 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.26.1] - 2026-12-21
+
+### Fixed
+- Reloading the app on a report or an expense, or the app updating itself
+  there, no longer adds extra Back steps. Each reload used to put home and
+  the screen on top of the history again, so Back took one more press per
+  reload before it left the app.
+- An expense saved from an address that names a report which no longer
+  exists (Forward after deleting the report, or a reopened tab) goes into a
+  new report instead of into the deleted one, where it was never shown and
+  a restore left it out.
+- An expense opened from an address that names a different report stays in
+  its own report when saved, instead of moving to the one in the address.
+
 ## [1.26.0] - 2026-12-21
 
 ### Changed

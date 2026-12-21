@@ -52,6 +52,22 @@ describe('Back and the address bar', () => {
     expect(await screen.findByRole('button', { name: /scan receipt/i })).toBeInTheDocument()
   })
 
+  // A reload (or an app update) on a report used to push home and the report
+  // again on top of the history it already had, so Back needed one more press
+  // for every reload before it left the app.
+  it('adds no history entries when the app reloads on a screen', async () => {
+    window.history.replaceState(null, '', '/#/')
+    window.history.pushState({ rxIndex: 1 }, '', `/#/report/${SAMPLE_REPORT.id}`)
+    const length = window.history.length
+    await renderApp()
+    await screen.findByRole('heading', { level: 1, name: /Sample regional visit/ })
+    expect(window.history.length).toBe(length)
+
+    await browserBack()
+    await waitFor(() => expect(window.location.hash).toBe('#/'))
+    expect(await screen.findByRole('button', { name: /scan receipt/i })).toBeInTheDocument()
+  })
+
   it("uses the browser's own Back for the app's back button, so Forward still works", async () => {
     await renderApp()
     fireEvent.click(await screen.findByText(SAMPLE_REPORT.name))
@@ -73,6 +89,37 @@ describe('Back and the address bar', () => {
     expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/^Discard this expense/))
     expect(screen.getByLabelText('Amount')).toHaveValue(12)
     expect(window.location.hash).toBe(`#/report/${SAMPLE_REPORT.id}/new`)
+  })
+})
+
+describe('An address that names the wrong report', () => {
+  // Forward after deleting a report, or a reopened tab, can open a new
+  // expense for a report that is gone. Saved there, the expense belonged to
+  // no report: it never showed, and a restore left it out.
+  it('saves into a new report when the one in the address no longer exists', async () => {
+    window.history.replaceState(null, '', '/#/report/gone-report/new')
+    const db = await renderApp()
+    fireEvent.change(await screen.findByLabelText('Amount'), { target: { value: '12' } })
+    fireEvent.change(screen.getByLabelText('Merchant'), { target: { value: 'Sample Cafe' } })
+    fireEvent.change(screen.getByLabelText('Currency'), { target: { value: 'USD' } })
+    fireEvent.click(screen.getByRole('button', { name: /^save expense$/i }))
+    await waitFor(async () => expect((await db.listAllExpenses()).length).toBe(SAMPLE_EXPENSES.length + 1))
+    const reports = await db.listReports()
+    const added = (await db.listAllExpenses()).find((e) => !SAMPLE_EXPENSES.some((s) => s.id === e.id))!
+    expect(reports.some((r) => r.id === added.reportId)).toBe(true)
+  })
+
+  it('keeps an expense in its own report when the address names another', async () => {
+    const db = await import('./db')
+    await db.saveReport({ ...SAMPLE_REPORT, id: 'other-report', name: 'Other trip' })
+    const expense = SAMPLE_EXPENSES[0]
+    window.history.replaceState(null, '', `/#/report/other-report/expense/${expense.id}`)
+    await renderApp()
+    await waitFor(() => expect(screen.getByLabelText('Amount')).toHaveValue(expense.amount))
+    fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'checked' } })
+    fireEvent.click(screen.getByRole('button', { name: /^save expense$/i }))
+    await waitFor(async () => expect((await db.getExpense(expense.id))?.notes).toBe('checked'))
+    expect((await db.getExpense(expense.id))?.reportId).toBe(SAMPLE_REPORT.id)
   })
 })
 
