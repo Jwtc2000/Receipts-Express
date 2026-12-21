@@ -32,6 +32,7 @@ import { foodBalanceForDate, formatFoodBalance, formatPersonalTotal } from '../m
 import { getProfile, type Profile } from '../profile'
 import { MAX_STRING_LENGTH } from '../backup'
 import { useModal } from '../hooks/useModal'
+import { usePresence, DRAWER_EXIT_MS, POPOVER_EXIT_MS } from '../hooks/usePresence'
 import Icon from './icons'
 import DrawerSection from './DrawerSection'
 import ProjectSelect from './ProjectSelect'
@@ -136,6 +137,8 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
     setMenuOpen(false)
   }
   const menuRef = useModal<HTMLElement>(menuOpen, () => closeMenu())
+  // Kept on screen for the slide-out after menuOpen goes false; see usePresence.
+  const menuShown = usePresence(menuOpen, DRAWER_EXIT_MS)
   // modal: false — the export menu is a two-item popover hanging off its own
   // button, not a surface that covers the app. It keeps Escape and the focus
   // move; trapping Tab inside it and freezing the page scroll behind it were
@@ -145,6 +148,7 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
     () => setExportMenuOpen(false),
     { modal: false },
   )
+  const exportMenuShown = usePresence(exportMenuOpen, POPOVER_EXIT_MS)
 
   const refresh = async () => {
     const r = await getReport(reportId)
@@ -469,10 +473,14 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
           >
             {exporting === 'pdf' ? 'Exporting PDF…' : exporting === 'csv' ? 'Exporting CSV…' : 'Export'}
           </button>
-          {exportMenuOpen && (
+          {exportMenuShown && (
             <>
-              <div className="export-menu-backdrop" onClick={() => setExportMenuOpen(false)} />
-              <div className="export-menu" ref={exportMenuRef}>
+              {exportMenuOpen && <div className="export-menu-backdrop" onClick={() => setExportMenuOpen(false)} />}
+              <div
+                className={`export-menu${exportMenuOpen ? '' : ' is-closing'}`}
+                ref={exportMenuRef}
+                inert={!exportMenuOpen || undefined}
+              >
                 <button className="btn ghost small" onClick={() => void doExportPdf()}>
                   Export as PDF
                 </button>
@@ -488,11 +496,12 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
         </button>
       </header>
 
-      {menuOpen && (
-        <div className="drawer-backdrop" onClick={closeMenu}>
+      {menuShown && (
+        <div className={`drawer-backdrop${menuOpen ? '' : ' is-closing'}`} onClick={closeMenu}>
           <aside
             ref={menuRef}
             className="drawer"
+            inert={!menuOpen || undefined}
             role="dialog"
             aria-modal="true"
             aria-labelledby="report-menu-title"
