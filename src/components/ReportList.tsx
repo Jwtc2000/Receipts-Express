@@ -16,6 +16,7 @@ import {
 import { addProject, getProfile, removeProject, saveProfile, type Profile } from '../profile'
 import { expenseMatches } from '../search'
 import { useModal } from '../hooks/useModal'
+import { usePresence, DRAWER_EXIT_MS } from '../hooks/usePresence'
 import Icon from './icons'
 import DrawerSection from './DrawerSection'
 import ProjectSelect from './ProjectSelect'
@@ -66,6 +67,8 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
     setMenuOpen(false)
   }
   const menuRef = useModal<HTMLElement>(menuOpen, () => closeMenu())
+  // Kept on screen for the slide-out after menuOpen goes false; see usePresence.
+  const menuShown = usePresence(menuOpen, DRAWER_EXIT_MS)
 
   const setProfileField = (patch: Partial<Profile>) => setProfile((p) => ({ ...p, ...patch }))
   const persistProfile = () => saveProfile(profile)
@@ -298,11 +301,12 @@ export default function ReportList({ onOpenReport, onEditExpense }: Props) {
         </div>
       )}
 
-      {menuOpen && (
-        <div className="drawer-backdrop" onClick={closeMenu}>
+      {menuShown && (
+        <div className={`drawer-backdrop${menuOpen ? '' : ' is-closing'}`} onClick={closeMenu}>
           <aside
             ref={menuRef}
             className="drawer"
+            inert={!menuOpen || undefined}
             role="dialog"
             aria-modal="true"
             aria-labelledby="home-menu-title"

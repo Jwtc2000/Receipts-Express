@@ -26,6 +26,15 @@
   --header-gradient-b: #6d28d9;
   --radius: 14px;
   --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 4px 12px rgba(15, 23, 42, 0.05);
+  /* A card that is pointed at lifts a little further off the page. */
+  --shadow-raised: 0 2px 6px rgba(15, 23, 42, 0.08), 0 12px 28px -6px rgba(15, 23, 42, 0.14);
+  /* Surfaces that float over the app: menus, the drawer, sheets. */
+  --shadow-float: 0 4px 10px rgba(15, 23, 42, 0.08), 0 18px 44px -8px rgba(15, 23, 42, 0.28);
+  /* One pair of curves for every movement: things arrive fast and settle
+     (ease-out with a long tail), and leave by speeding up (ease-in), so a
+     menu that is closing never seems to hang about. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
 }
 
 * {
@@ -500,7 +509,9 @@ body {
   position: fixed;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
   left: 50%;
-  transform: translateX(-50%);
+  /* The centring lives in `translate` rather than `transform`, so the press
+     and lift below can use `transform` without undoing it. */
+  translate: -50% 0;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -514,6 +525,21 @@ body {
   padding: 14px 26px;
   box-shadow: 0 6px 20px rgba(109, 40, 217, 0.35);
   cursor: pointer;
+  transition:
+    transform 0.2s var(--ease-out),
+    box-shadow 0.2s var(--ease-out);
+}
+
+@media (hover: hover) {
+  .fab:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 28px rgba(109, 40, 217, 0.42);
+  }
+}
+
+.fab:active {
+  transform: scale(0.96);
+  transition-duration: 0.08s;
 }
 
 /* ---- Content ---- */
@@ -617,7 +643,9 @@ body {
   position: fixed;
   bottom: 0;
   left: 50%;
-  transform: translateX(-50%);
+  translate: -50% 0;
+  z-index: 20;
+  border-radius: 20px 20px 0 0;
   width: 100%;
   max-width: 640px;
   background: var(--card);
@@ -626,7 +654,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  box-shadow: 0 -4px 20px rgba(15, 23, 42, 0.1);
+  box-shadow: 0 -8px 32px rgba(15, 23, 42, 0.14);
 }
 
 .new-report-form input {
@@ -663,19 +691,111 @@ body {
   background: var(--card);
   display: flex;
   flex-direction: column;
-  box-shadow: -8px 0 30px rgba(15, 23, 42, 0.25);
-  animation: drawer-in 0.2s ease-out;
+  box-shadow: -12px 0 40px rgba(15, 23, 42, 0.22);
+  border-radius: 20px 0 0 20px;
+  overflow: hidden;
   padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* The drawer comes in from the edge of the screen and settles; its sections
+   follow it in one after another. Closing plays it back out (see
+   usePresence, which keeps it mounted for DRAWER_EXIT_MS). */
+@media (prefers-reduced-motion: no-preference) {
+  .drawer-backdrop {
+    animation: fade-in 0.28s ease-out;
+  }
+
+  .drawer {
+    animation: drawer-in 0.42s var(--ease-out);
+  }
+
+  .drawer-section > * {
+    animation: drawer-item-in 0.5s var(--ease-out) backwards;
+  }
+
+  .drawer-section > :nth-child(1) {
+    animation-delay: 0.06s;
+  }
+
+  .drawer-section > :nth-child(2) {
+    animation-delay: 0.1s;
+  }
+
+  .drawer-section > :nth-child(3) {
+    animation-delay: 0.14s;
+  }
+
+  .drawer-section > :nth-child(4) {
+    animation-delay: 0.18s;
+  }
+
+  .drawer-section > :nth-child(5) {
+    animation-delay: 0.22s;
+  }
+
+  .drawer-section > :nth-child(n + 6) {
+    animation-delay: 0.26s;
+  }
+
+  .drawer-backdrop.is-closing {
+    animation: fade-out 0.2s ease-in forwards;
+  }
+
+  .drawer-backdrop.is-closing .drawer {
+    animation: drawer-out 0.2s var(--ease-in) forwards;
+  }
+}
+
+/* A closing drawer is inert already; this stops a tap on its fading backdrop
+   from reaching the menu button underneath and opening it again mid-exit. */
+.drawer-backdrop.is-closing {
+  pointer-events: none;
 }
 
 @keyframes drawer-in {
   from {
-    transform: translateX(30px);
-    opacity: 0;
+    transform: translateX(100%);
   }
   to {
     transform: translateX(0);
+  }
+}
+
+@keyframes drawer-out {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes drawer-item-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
     opacity: 1;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 
@@ -688,7 +808,8 @@ body {
 }
 
 .drawer-header h2 {
-  font-size: 1.05rem;
+  font-size: 1.2rem;
+  letter-spacing: -0.01em;
 }
 
 .drawer-section {
@@ -987,14 +1108,63 @@ body {
   gap: 4px;
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 14px;
   padding: 6px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2);
-  min-width: 170px;
+  box-shadow: var(--shadow-float);
+  min-width: 180px;
+  transform-origin: top right;
 }
 
 .export-menu .btn {
   text-align: left;
+  border-color: transparent;
+}
+
+@media (hover: hover) {
+  .export-menu .btn:not(:disabled):hover {
+    background: var(--teal-light);
+  }
+}
+
+/* Grows out of the Export button it hangs from, and shrinks back into it. */
+@media (prefers-reduced-motion: no-preference) {
+  .export-menu {
+    animation: popover-in 0.22s var(--ease-out);
+  }
+
+  .export-menu .btn {
+    animation: fade-in 0.24s ease-out backwards;
+  }
+
+  .export-menu .btn:nth-child(2) {
+    animation-delay: 0.04s;
+  }
+
+  .export-menu.is-closing {
+    animation: popover-out 0.13s var(--ease-in) forwards;
+  }
+}
+
+@keyframes popover-in {
+  from {
+    transform: translateY(-6px) scale(0.92);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes popover-out {
+  from {
+    transform: none;
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-4px) scale(0.95);
+    opacity: 0;
+  }
 }
 
 /* ---- Search bar ---- */
@@ -1761,4 +1931,326 @@ body {
 .season-greeting-glyph svg {
   width: 100%;
   height: 100%;
+}
+
+/* ---- Polish: depth, feedback and motion ----
+
+   Everything here is presentation only. Movement uses transform and opacity,
+   which the browser composites without re-running layout, and every entrance
+   sits under prefers-reduced-motion: no-preference, so someone who has asked
+   their device for less motion gets the screens exactly as they were. */
+
+body {
+  text-rendering: optimizeLegibility;
+}
+
+/* Figures line up digit for digit, so a column of amounts reads as one. */
+.report-total,
+.expense-amount,
+.report-summary-bar strong,
+.usd-total-display strong {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.report-card h3,
+.expense-info h3,
+.empty-state h2,
+.first-run h2 {
+  letter-spacing: -0.01em;
+}
+
+/* The header casts a soft shadow onto the page it scrolls over. */
+.topbar {
+  box-shadow: 0 6px 18px -10px rgba(15, 23, 42, 0.55);
+}
+
+/* ---- Buttons answer a press ---- */
+
+.btn {
+  transition:
+    opacity 0.15s,
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    box-shadow 0.2s var(--ease-out),
+    transform 0.15s var(--ease-out);
+}
+
+.btn.primary {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.btn:not(:disabled):active,
+.icon-btn:not(:disabled):active {
+  transform: scale(0.96);
+  transition-duration: 0.06s;
+}
+
+.icon-btn {
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    transform 0.15s var(--ease-out);
+}
+
+@media (hover: hover) {
+  .btn.primary:not(:disabled):hover {
+    filter: brightness(1.08);
+    box-shadow:
+      0 3px 10px rgba(15, 23, 42, 0.18),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+
+  .btn.ghost:not(:disabled):hover {
+    border-color: var(--field-border);
+  }
+
+  :root[data-season] .fab:hover {
+    box-shadow: 0 10px 28px rgba(136, 19, 55, 0.42);
+  }
+}
+
+/* ---- Cards lift when pointed at ---- */
+
+.report-card,
+.expense-card,
+.capture-btn {
+  transition:
+    transform 0.22s var(--ease-out),
+    box-shadow 0.22s var(--ease-out),
+    border-color 0.15s,
+    background-color 0.15s;
+}
+
+@media (hover: hover) {
+  .report-card:hover,
+  .expense-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-raised);
+  }
+
+  .capture-btn:hover {
+    border-color: var(--teal);
+    background: color-mix(in srgb, var(--teal-light) 45%, var(--card));
+  }
+}
+
+.report-card:has(.report-card-main:active),
+.expense-card:has(.expense-open:active) {
+  transform: scale(0.985);
+  transition-duration: 0.08s;
+}
+
+/* ---- Fields glow softly when they take focus ---- */
+
+.field input,
+.field select,
+.field textarea,
+.project-add input,
+.new-report-form input {
+  transition:
+    border-color 0.15s,
+    box-shadow 0.2s var(--ease-out);
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus,
+.project-add input:focus,
+.new-report-form input:focus {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--teal) 16%, transparent);
+}
+
+/* ---- Drawer ---- */
+
+.drawer-backdrop {
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.drawer-header {
+  padding: 18px 16px 16px 20px;
+}
+
+/* overflow-x: the staggered sections slide in from the right, and without it
+   the slide shows a sideways scrollbar for the moment it runs. */
+.drawer-section {
+  padding: 20px;
+  overflow-x: hidden;
+}
+
+/* ---- Entrances ---- */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Lists arrive one card after another. `backwards` holds each card at its
+     starting point only until it begins; once it has played, the card's own
+     hover and press transforms apply again. */
+  .report-list > li,
+  .timeline > li,
+  .season-greeting,
+  .backup-card {
+    animation: rise-in 0.45s var(--ease-out) backwards;
+  }
+
+  .report-list > li:nth-child(2),
+  .timeline > li:nth-child(2) {
+    animation-delay: 0.04s;
+  }
+
+  .report-list > li:nth-child(3),
+  .timeline > li:nth-child(3) {
+    animation-delay: 0.08s;
+  }
+
+  .report-list > li:nth-child(4),
+  .timeline > li:nth-child(4) {
+    animation-delay: 0.12s;
+  }
+
+  .report-list > li:nth-child(5),
+  .timeline > li:nth-child(5) {
+    animation-delay: 0.16s;
+  }
+
+  .report-list > li:nth-child(n + 6),
+  .timeline > li:nth-child(n + 6),
+  .backup-card {
+    animation-delay: 0.2s;
+  }
+
+  .empty-state {
+    animation: rise-in 0.5s var(--ease-out) backwards;
+  }
+
+  .fab {
+    animation: fab-in 0.5s var(--ease-out) 0.12s backwards;
+  }
+
+  .search-bar {
+    animation: drop-in 0.24s var(--ease-out);
+  }
+
+  .new-report-form {
+    animation: sheet-up 0.38s var(--ease-out);
+  }
+
+  .move-picker {
+    animation: drop-in 0.22s var(--ease-out);
+  }
+}
+
+@keyframes rise-in {
+  from {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes fab-in {
+  from {
+    transform: translateY(16px) scale(0.9);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes drop-in {
+  from {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* ---- Moving between screens ----
+
+   App.tsx changes screens inside a view transition where the browser has
+   one. The header is its own layer, so it holds still and its title
+   cross-fades while the page below slides: in from the right going deeper
+   (list, report, expense), in from the left coming back. data-nav on <html>
+   says which way, for the length of the transition only. */
+@media (prefers-reduced-motion: no-preference) {
+  .topbar {
+    view-transition-name: topbar;
+  }
+
+  /* The old title clears out quickly so the two never sit on top of each
+     other for long. */
+  ::view-transition-group(topbar) {
+    animation-duration: 0.3s;
+  }
+
+  ::view-transition-old(topbar) {
+    animation-duration: 0.12s;
+  }
+
+  ::view-transition-new(topbar) {
+    animation-duration: 0.3s;
+  }
+
+  ::view-transition-old(root) {
+    animation: screen-out-left 0.22s var(--ease-in) both;
+  }
+
+  ::view-transition-new(root) {
+    animation: screen-in-right 0.36s var(--ease-out) both;
+  }
+
+  :root[data-nav='back']::view-transition-old(root) {
+    animation-name: screen-out-right;
+  }
+
+  :root[data-nav='back']::view-transition-new(root) {
+    animation-name: screen-in-left;
+  }
+}
+
+@keyframes screen-out-left {
+  to {
+    transform: translateX(-6%);
+    opacity: 0;
+  }
+}
+
+@keyframes screen-in-right {
+  from {
+    transform: translateX(8%);
+    opacity: 0;
+  }
+}
+
+@keyframes screen-out-right {
+  to {
+    transform: translateX(6%);
+    opacity: 0;
+  }
+}
+
+@keyframes screen-in-left {
+  from {
+    transform: translateX(-8%);
+    opacity: 0;
+  }
 }
