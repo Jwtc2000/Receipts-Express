@@ -11,8 +11,8 @@ export const POPOVER_EXIT_MS = 140
 /**
  * Whether the person has asked for less motion. Read at the moment it is
  * needed rather than once, so a change in the system setting takes effect on
- * the next menu that opens. Where matchMedia does not exist (jsdom in the
- * tests, very old browsers) this answers true: no animation, no delay.
+ * the next menu that opens. Where matchMedia does not exist (very old
+ * browsers, older jsdom) this answers true: no animation, no delay.
  */
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true
