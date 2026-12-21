@@ -71,6 +71,15 @@ merge to `main` that changes app behavior gets a version bump and a tag.
   expense with a time sorts before an untimed one on the same day, so a
   report built from now on is listed in time order in the PDF and the CSV.
 
+## [1.24.2] - 2026-12-21
+
+### Fixed
+- On iPhone Duo, the column down the side of the screen that holds the clock
+  and status icons (in landscape and when folded) takes the header's colour
+  instead of the page's cream, so the header no longer looks cut off short of
+  the edge. The header's buttons also keep clear of any side inset a screen
+  reports.
+
 ## [1.24.1] - 2026-12-21
 
 ### Fixed
