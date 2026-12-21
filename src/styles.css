@@ -63,12 +63,21 @@
     0 6px 20px rgba(109, 40, 217, 0.35);
 }
 
-html,
-body {
+/* The page's canvas, behind the body, takes the header's colour. iPhone Duo
+   keeps its status bar in a column down the side of the screen in landscape
+   and when folded, and the web page stops short of that column; Safari
+   fills it with this colour. When it was the page's cream, the header looked
+   cut off before the edge of the screen and the clock sat on an empty strip.
+   The same colour shows when the page is pulled past its top. The body
+   carries the cream itself and is at least as tall as the window, so the
+   page never shows the canvas behind its own content. */
+html {
   height: 100%;
+  background: var(--header-gradient-b);
 }
 
 body {
+  min-height: 100%;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   background: var(--bg);
   color: var(--text);
@@ -118,7 +127,8 @@ body {
      At 12px the report screen's controls no longer fitted beside the title
      on a 420px phone and the menu button dropped to a second row. */
   gap: 4px;
-  padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 10px;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) max(12px, env(safe-area-inset-right, 0px)) 10px
+    max(12px, env(safe-area-inset-left, 0px));
   background: linear-gradient(135deg, var(--header-gradient-a) 0%, var(--header-gradient-b) 100%);
   color: #fff;
   /* White text clears AA against the gradient itself at both ends now that
