@@ -8,7 +8,7 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
-## [1.24.1] - 2026-12-21
+## [1.24.2] - 2026-12-21
 
 ### Fixed
 - On iPhone Duo, the column down the side of the screen that holds the clock
@@ -16,6 +16,13 @@ merge to `main` that changes app behavior gets a version bump and a tag.
   instead of the page's cream, so the header no longer looks cut off short of
   the edge. The header's buttons also keep clear of any side inset a screen
   reports.
+
+## [1.24.1] - 2026-12-21
+
+### Fixed
+- Tapping a report's total on the report list opens the report. Only the
+  name and the line under it did before, so a tap on the amount, or on the
+  card's edge, did nothing. The same goes for the cards in search results.
 
 ## [1.24.0] - 2026-12-21
 
