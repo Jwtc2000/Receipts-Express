@@ -11,6 +11,9 @@ import type { Expense } from '../types'
 // immediately; unmocked it would try to load a real tesseract.js worker.
 const db = vi.hoisted(() => ({
   getExpense: vi.fn(),
+  // Every report a test names exists; listReports stays empty, so save()
+  // reads the one it is given.
+  getReport: vi.fn((id: string) => Promise.resolve({ id, name: 'the report', createdAt: 1, startDate: '', endDate: '' })),
   saveExpenseWithImage: vi.fn().mockResolvedValue(undefined),
   getImage: vi.fn((id: string) => Promise.resolve({ id, blob: new Blob(['x']) })),
   nextPosition: vi.fn().mockResolvedValue(0),

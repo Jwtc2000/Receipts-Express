@@ -84,6 +84,18 @@ export default function App() {
 
   // The entries for the screen the app opened on, home first.
   useEffect(() => {
+    const saved = window.history.state as EntryState | null
+    if (saved && typeof saved.rxIndex === 'number') {
+      // A reload (an update, or the browser's own): the entries before and
+      // after this one are already in the history. Pushing home and its
+      // children again put a copy of them on top at every reload, so Back
+      // had to be pressed once more for each. Their screens are read back
+      // from their addresses when Back or Forward reaches them.
+      entries.current = []
+      entries.current[saved.rxIndex] = viewRef.current
+      index.current = saved.rxIndex
+      return
+    }
     const stack = stackFor(viewRef.current)
     entries.current = stack
     index.current = stack.length - 1
@@ -104,6 +116,11 @@ export default function App() {
       if (state && typeof state.rxIndex === 'number' && entries.current[state.rxIndex]) {
         nextIndex = state.rxIndex
         next = entries.current[nextIndex]
+      } else if (state && typeof state.rxIndex === 'number') {
+        // An entry made before a reload: its screen is in its address.
+        nextIndex = state.rxIndex
+        next = viewFromHash(window.location.hash)
+        entries.current[nextIndex] = next
       } else {
         // An address typed or pasted into the bar: a new entry after this one.
         nextIndex = index.current + 1

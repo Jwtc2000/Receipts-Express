@@ -3,6 +3,7 @@ import type { Expense, Report } from '../types'
 import { CATEGORIES, ENTRY_YEAR_MESSAGE, isEntryDate, isTimeOfDay, newId, todayIso } from '../types'
 import {
   getExpense,
+  getReport,
   saveExpenseWithImage,
   getImage,
   nextPosition,
@@ -217,6 +218,9 @@ export default function ExpenseEditor({
       const expense = await getExpense(expenseId)
       if (!expense) return
       setExisting(expense)
+      // An address can name the wrong report for this expense; saving it
+      // must not quietly move it there.
+      if (!reportTouchedRef.current && expense.reportId !== givenReportId) setReportChoice(expense.reportId)
       setDraft({
         title: expense.title,
         merchant: expense.merchant,
@@ -546,7 +550,14 @@ export default function ExpenseEditor({
     const chosen = reportChoice || givenReportId || existing?.reportId
     const known = chosen && chosen !== NEW_REPORT ? reports.find((r) => r.id === chosen) : undefined
     if (known) return { id: known.id, name: known.name }
-    if (chosen && chosen !== NEW_REPORT) return { id: chosen, name: 'the report' }
+    if (chosen && chosen !== NEW_REPORT) {
+      // Not in the list read when the editor opened: read it now. An address
+      // can name a report that has since been deleted (Forward after a
+      // delete, a reopened tab), and an expense saved into it would belong
+      // to no report: never shown, and left out of the next restore.
+      const stored = await getReport(chosen)
+      if (stored) return { id: stored.id, name: stored.name }
+    }
     // No report fits this receipt, or there are none yet. Its trip dates
     // are left blank, so the card and the timeline go by the receipts' own
     // dates until someone sets them.
