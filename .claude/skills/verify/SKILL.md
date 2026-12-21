@@ -41,8 +41,10 @@ Flows worth driving:
 - Export: `.export-menu-wrap > .btn.primary` opens the menu, then
   `button:has-text("Export as PDF")` fires a `download` event.
 - Back up / restore: `button:has-text("Back up now")` fires a `download`;
-  restore with `setInputFiles('input[accept="application/json,.json"]', file)`
-  and accept the `dialog`. The result shows in a `[role=status]` line.
+  restore with `setInputFiles('input[accept="application/json,.json"]', file)`,
+  then press Restore (or "Replace and restore") in the `.restore-sheet`
+  dialog. Builds before 1.26.0 ask with the browser's `confirm` instead,
+  so accept the `dialog` there. The result shows in a `[role=status]` line.
 
 Restoring a live-version backup (CLAUDE.md rule 12): build `origin/main` in a
 worktree (`git worktree add --detach /tmp/live origin/main`, symlink

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { resetFakeIndexedDB } from '../test/idb-reset'
 import { SAMPLE_EXPENSES, SAMPLE_REPORT } from '../test/sampleReport'
 
@@ -93,5 +93,56 @@ describe('the home screen', () => {
     await screen.findByText('Backup')
     expect(screen.queryByRole('button', { name: /back up receipts/i })).toBeNull()
     expect(screen.getByRole('button', { name: /back up now/i })).toBeInTheDocument()
+  })
+})
+
+describe('restoring a backup', () => {
+  async function chooseFile() {
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const text = readFileSync(join(__dirname, '../test/fixtures/backups/v1.23.0.json'), 'utf8')
+    const input = document.querySelector('input[accept="application/json,.json"]') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File([text], 'backup.json', { type: 'application/json' })] } })
+    return screen.findByRole('dialog', { name: 'Restore this backup?' })
+  }
+
+  // The prompt used to be the browser's confirm box, where the line saying
+  // records would be replaced looked like every other line.
+  it('asks in a sheet, and Cancel changes nothing', async () => {
+    const confirm = vi.spyOn(window, 'confirm')
+    const { default: ReportList } = await import('./ReportList')
+    render(<ReportList onOpenReport={vi.fn()} onEditExpense={vi.fn()} />)
+    await screen.findByText('Backup')
+    const sheet = await chooseFile()
+    expect(confirm).not.toHaveBeenCalled()
+    expect(sheet).toHaveTextContent('It holds 1 report and 2 expenses.')
+    expect(sheet).toHaveTextContent('No report or expense already on this device will be replaced.')
+    // Cancel comes first, so focus and Enter land on the safe answer.
+    expect(document.activeElement).toHaveTextContent('Cancel')
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await screen.findByText('Restore cancelled — nothing was changed')).toBeInTheDocument()
+    expect(screen.queryByText('Sample workshop')).toBeNull()
+    confirm.mockRestore()
+  })
+
+  it('restores from the sheet and says what came back', async () => {
+    const { default: ReportList } = await import('./ReportList')
+    render(<ReportList onOpenReport={vi.fn()} onEditExpense={vi.fn()} />)
+    await screen.findByText('Backup')
+    fireEvent.click(within(await chooseFile()).getByRole('button', { name: 'Restore' }))
+    expect(await screen.findByText('Restored 1 report, 2 expenses')).toBeInTheDocument()
+    expect(await screen.findByText('Sample workshop')).toBeInTheDocument()
+  })
+
+  it('names the replace when the file overwrites records on this device', async () => {
+    const { default: ReportList } = await import('./ReportList')
+    render(<ReportList onOpenReport={vi.fn()} onEditExpense={vi.fn()} />)
+    await screen.findByText('Backup')
+    fireEvent.click(within(await chooseFile()).getByRole('button', { name: 'Restore' }))
+    await screen.findByText('Sample workshop')
+    const sheet = await chooseFile()
+    expect(sheet).toHaveTextContent("3 records already on this device will be replaced by the copy in the backup, even where this device's copy is newer. That can't be undone.")
+    expect(within(sheet).getByRole('button', { name: 'Replace and restore' })).toBeInTheDocument()
   })
 })

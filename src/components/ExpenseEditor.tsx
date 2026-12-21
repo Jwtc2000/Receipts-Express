@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Expense, Report } from '../types'
 import { CATEGORIES, ENTRY_YEAR_MESSAGE, isEntryDate, isTimeOfDay, newId, todayIso } from '../types'
 import {
@@ -278,6 +278,17 @@ export default function ExpenseEditor({
     const currency = latest?.currency.trim().toUpperCase()
     if (currency && CURRENCY_CODE_RE.test(currency)) setDraft((d) => ({ ...d, currency }))
   }, [reportChoice, allExpenses, expenseId])
+
+  // The currencies used most recently across every report, newest first.
+  const recentCurrencies = useMemo(() => {
+    const seen: string[] = []
+    for (const e of [...allExpenses].sort((a, b) => b.createdAt - a.createdAt)) {
+      const code = e.currency.trim().toUpperCase()
+      if (CURRENCY_CODE_RE.test(code) && !seen.includes(code)) seen.push(code)
+      if (seen.length === 4) break
+    }
+    return seen
+  }, [allExpenses])
 
   // The category last used at this merchant, until the person picks one.
   const rememberedCategory = (merchant: string): string | null => {
@@ -962,6 +973,23 @@ export default function ExpenseEditor({
                   onChange={(e) => set({ currency: e.target.value.toUpperCase() })}
                 />
               </label>
+              {recentCurrencies.length > 1 && (
+                // One tap for a code used before, so a trip abroad doesn't
+                // need it typed. Shown only once more than one is in use.
+                <div className="currency-chips" role="group" aria-label="Recent currencies">
+                  {recentCurrencies.map((code) => (
+                    <button
+                      key={code}
+                      type="button"
+                      className="currency-chip"
+                      aria-pressed={draft.currency.trim().toUpperCase() === code}
+                      onClick={() => set({ currency: code })}
+                    >
+                      {code}
+                    </button>
+                  ))}
+                </div>
+              )}
               <label className="field">
                 <span>Date</span>
                 <input

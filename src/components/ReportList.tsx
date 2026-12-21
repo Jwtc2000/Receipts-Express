@@ -26,6 +26,7 @@ import {
   shouldShowBackupWarning,
   MAX_STRING_LENGTH,
   BackupTooLargeError,
+  type BackupPlan,
 } from '../backup'
 import { addProject, getProfile, removeProject, saveProfile, type Profile } from '../profile'
 import { expenseMatches } from '../search'
@@ -34,6 +35,7 @@ import { usePresence, DRAWER_EXIT_MS } from '../hooks/usePresence'
 import Icon from './icons'
 import DrawerSection from './DrawerSection'
 import ProjectSelect from './ProjectSelect'
+import RestoreSheet from './RestoreSheet'
 import { ArrowDivider, HeaderPlanes, SeasonGreeting } from './decorative'
 import { LogoTitle } from './LogoTitle'
 
@@ -106,6 +108,8 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
   const [newProject, setNewProject] = useState('')
   const [newReportProject, setNewReportProject] = useState('')
   const restoreInput = useRef<HTMLInputElement>(null)
+  // A checked backup file waiting on the person's answer in the restore sheet.
+  const [restorePlan, setRestorePlan] = useState<BackupPlan | null>(null)
   // Fields in the drawer save when they lose focus. Closing it with Escape,
   // the backdrop or the close button used to remove the field without it
   // ever losing focus, so the edit was dropped. Blur it first.
@@ -214,67 +218,14 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
   // A restore writes with `put`, so a record in the backup replaces the record
   // on this device that shares its id — including one edited since the backup
   // was taken — and nothing can undo that. So the file is validated first,
-  // which touches nothing, and the user is shown what the restore would do
-  // before any of it happens.
+  // which touches nothing, and the restore sheet shows what the restore would
+  // do before any of it happens.
   const doRestore = async (file: File | undefined) => {
     if (!file) return
     setBackupBusy(true)
     setBackupNote(null)
     try {
-      const plan = await validateBackup(file)
-      const { reports, expenses, overwrites, missingImages, skippedExpenses, unreadableAmounts, clearedAllowances } =
-        plan.counts
-      const exported = plan.exportedAt ? new Date(plan.exportedAt) : null
-      const taken =
-        exported && !Number.isNaN(exported.getTime())
-          ? `taken ${exported.toLocaleString()}`
-          : 'with no export date recorded'
-      const message = [
-        `Restore this backup, ${taken}?`,
-        '',
-        `It holds ${reports} report${reports === 1 ? '' : 's'} and ${expenses} expense${expenses === 1 ? '' : 's'}.`,
-        overwrites > 0
-          ? `${overwrites} record${overwrites === 1 ? '' : 's'} already on this device will be replaced by the copy in the backup, even where this device's copy is newer. That can't be undone.`
-          : 'No report or expense already on this device will be replaced.',
-        ...(missingImages > 0
-          ? ['', `${missingImages} receipt page${missingImages === 1 ? '' : 's'} the expenses refer to ${missingImages === 1 ? 'is' : 'are'} not in this file, so ${missingImages === 1 ? 'it' : 'they'} will be missing after the restore.`]
-          : []),
-        // Both come only from files written by older versions; see backup.ts.
-        ...(skippedExpenses > 0
-          ? ['', `${skippedExpenses} expense${skippedExpenses === 1 ? '' : 's'} in this file belong${skippedExpenses === 1 ? 's' : ''} to a report the file doesn't have, so ${skippedExpenses === 1 ? 'it' : 'they'} will be left out. The app had no way to show ${skippedExpenses === 1 ? 'it' : 'them'}.`]
-          : []),
-        ...(unreadableAmounts > 0
-          ? ['', `${unreadableAmounts} expense${unreadableAmounts === 1 ? ' has an amount' : 's have amounts'} this file couldn't hold, so ${unreadableAmounts === 1 ? 'it' : 'they'} will be restored as 0. Check ${unreadableAmounts === 1 ? 'it' : 'them'} after the restore.`]
-          : []),
-        ...(clearedAllowances > 0
-          ? ['', `${clearedAllowances} report${clearedAllowances === 1 ? ' has a daily meal allowance' : 's have daily meal allowances'} this file couldn't hold, so ${clearedAllowances === 1 ? 'it' : 'they'} will be restored with none. Set ${clearedAllowances === 1 ? 'it' : 'them'} again in the report menu.`]
-          : []),
-        // The profile is not one of those records: it has no id to match on,
-        // and the backup's copy simply takes the place of this device's.
-        ...(plan.profile
-          ? ['', 'The name, employee ID, cost center and project numbers saved on this device will be replaced by the ones in the backup.']
-          : []),
-      ].join('\n')
-      if (!window.confirm(message)) {
-        setBackupNote({ text: 'Restore cancelled — nothing was changed', ok: true })
-        return
-      }
-      const committed = await commitBackup(plan)
-      // A backup can carry a profile, and commitBackup writes it straight to
-      // localStorage — so `profile` in this component is now the pre-restore
-      // copy. Left alone, the next blur on any profile field would save that
-      // stale copy back over the one the restore just wrote, losing it with no
-      // sign anything happened. Re-read from storage rather than trusting
-      // plan.profile, so this matches what actually landed in every case: the
-      // file carried none, it was written, or the write failed.
-      setProfile(getProfile())
-      const restored = `Restored ${reports} report${reports === 1 ? '' : 's'}, ${expenses} expense${expenses === 1 ? '' : 's'}`
-      setBackupNote(
-        committed.profile === 'failed'
-          ? { text: `${restored} — but the profile in the backup couldn't be saved, so this device's own is unchanged`, ok: false }
-          : { text: restored, ok: true },
-      )
-      await refresh()
+      setRestorePlan(await validateBackup(file))
     } catch (err) {
       // validateBackup names what it rejected — which record, or which limit.
       // Showing that beats collapsing every failure into one guess about the
@@ -290,6 +241,44 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
     } finally {
       setBackupBusy(false)
       if (restoreInput.current) restoreInput.current.value = ''
+    }
+  }
+
+  const cancelRestore = () => {
+    setRestorePlan(null)
+    setBackupNote({ text: 'Restore cancelled — nothing was changed', ok: true })
+  }
+
+  const confirmRestore = async () => {
+    const plan = restorePlan
+    if (!plan) return
+    setRestorePlan(null)
+    setBackupBusy(true)
+    try {
+      const committed = await commitBackup(plan)
+      // A backup can carry a profile, and commitBackup writes it straight to
+      // localStorage — so `profile` in this component is now the pre-restore
+      // copy. Left alone, the next blur on any profile field would save that
+      // stale copy back over the one the restore just wrote, losing it with no
+      // sign anything happened. Re-read from storage rather than trusting
+      // plan.profile, so this matches what actually landed in every case: the
+      // file carried none, it was written, or the write failed.
+      setProfile(getProfile())
+      const { reports, expenses } = plan.counts
+      const restored = `Restored ${reports} report${reports === 1 ? '' : 's'}, ${expenses} expense${expenses === 1 ? '' : 's'}`
+      setBackupNote(
+        committed.profile === 'failed'
+          ? { text: `${restored} — but the profile in the backup couldn't be saved, so this device's own is unchanged`, ok: false }
+          : { text: restored, ok: true },
+      )
+      await refresh()
+    } catch (err) {
+      setBackupNote({
+        text: err instanceof Error && err.message ? `Couldn't restore: ${err.message}` : "Couldn't restore — try again",
+        ok: false,
+      })
+    } finally {
+      setBackupBusy(false)
     }
   }
 
@@ -834,6 +823,9 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
             </button>
           ))}
       </main>
+      {restorePlan && (
+        <RestoreSheet plan={restorePlan} onRestore={() => void confirmRestore()} onCancel={cancelRestore} />
+      )}
     </>
   )
 }
