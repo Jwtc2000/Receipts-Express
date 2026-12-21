@@ -8,6 +8,69 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.25.0] - 2026-12-21
+
+### Added
+- **Scan receipt** on the home screen opens the camera straight away. The
+  receipt is read, then filed into the open report whose trip dates cover its
+  date (two days either side, for the taxi the night before), or into an empty
+  report made in the last month, or into a new report named for its month.
+  The report can be changed in the editor before saving. After saving, the
+  app returns to the report list and says where the receipt went, with a
+  button to open that report.
+- **Save and scan next** in the editor saves the expense and opens the camera
+  for the next receipt, for a stack of receipts at the end of a trip.
+- An optional **time** on each expense, read from the receipt when it is
+  printed there. Expenses on the same day are listed in time order.
+- The editor has a report picker, so an expense can be moved to another
+  report from its editor, and a **Delete expense** button.
+- Deleting an expense or a report shows **Undo** for seven seconds instead of
+  asking first.
+- The report menu has a **Filed** switch and a **Delete report** button.
+  The report list shows when a report was exported or filed, and when a trip
+  ended a day or more ago with nothing exported. Filed reports move into a
+  "Filed" section at the bottom of the list.
+- Before exporting, the Export menu lists what is missing: expenses with no
+  receipt, no date or no amount, and currencies with no exchange rate.
+  Each expense card carries the same flags.
+- Tapping a receipt in the editor shows it full size.
+
+### Changed
+- **The arrows under each expense card are gone, and so is dragging.**
+  Expenses always sort themselves by date, then by time, then by the order
+  they were added, so the timeline is the order things happened. An expense
+  saved before this version keeps its place among the others on its day.
+- The phone's Back button, and the browser's, go back one screen, and a
+  reload stays on the screen it was on. Back from an expense with unsaved
+  changes asks first.
+- The report screen's header holds the report's name (tap to rename), its
+  trip dates, meal allowance and status. The USD total sits beside the total,
+  and says which currency needs a rate when one is missing. Days are marked
+  with plain banners, the meal allowance shows as a small chip, and expenses
+  with no date are grouped under "No date" at the end.
+- The editor asks for the amount, currency, date and time first. Personal
+  amount and notes sit under "More details". On a wide screen the receipt
+  and the fields sit side by side. The currency starts as the one last used
+  in the report, and the category as the one last used for the same merchant.
+- A new report's trip dates start blank instead of today, so its days are
+  numbered from its first receipt, and its meal allowance starts as the last
+  one used.
+- The backup button in the report list header is gone; backup and restore
+  stay in the menu and in the backup reminder. The result of a backup or a
+  restore is shown under the list.
+- Searching shows each expense's date and time.
+
+### Stored data
+- New optional fields: `time` on an expense, and `exportedAt` and `filedAt`
+  on a report. Backups carry them; a backup from any earlier version restores
+  as before, and an earlier version restoring a new backup ignores them.
+
+### Report figures
+- None change. Totals, the USD conversion, personal amounts, meal allowance
+  balances, day labels, the CSV and the PDF summary are as they were. An
+  expense with a time sorts before an untimed one on the same day, so a
+  report built from now on is listed in time order in the PDF and the CSV.
+
 ## [1.24.1] - 2026-12-21
 
 ### Fixed

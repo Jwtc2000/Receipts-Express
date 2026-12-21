@@ -643,6 +643,59 @@ body {
   padding-right: 8px;
 }
 
+.list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 4px 0 10px;
+}
+
+.list-heading h2 {
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.filed-reports {
+  margin-bottom: 16px;
+}
+
+.filed-reports > summary {
+  cursor: pointer;
+  padding: 8px 2px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.filed-reports .report-card {
+  opacity: 0.85;
+}
+
+.form-hint {
+  font-size: 0.85rem;
+  margin: 8px 0;
+}
+
+.backup-result:empty {
+  display: none;
+}
+
+.backup-result {
+  margin-top: 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.backup-result.ok {
+  color: var(--teal-dark);
+}
+
+.backup-result.error {
+  color: #991b1b;
+}
+
 .report-total {
   font-weight: 700;
   color: var(--purple-dark);
@@ -1125,6 +1178,37 @@ body {
   transform-origin: top right;
 }
 
+.export-check {
+  width: 250px;
+  max-width: calc(100vw - 48px);
+  padding: 8px 10px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.82rem;
+  color: var(--text);
+  text-shadow: none;
+}
+
+.export-check.ok {
+  color: var(--teal-dark);
+}
+
+.export-check-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--orange-text);
+  margin-bottom: 4px;
+}
+
+.export-check ul {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .export-menu .btn {
   text-align: left;
   border-color: transparent;
@@ -1232,14 +1316,130 @@ body {
   font-size: 1.1rem;
 }
 
+.report-summary-totals {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+/* The report's total in dollars, when it has another currency; opens the
+   rates. A text button in the bar's own colours. */
+.usd-line {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 0.82rem;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* Information, not a warning: a personal share is a normal thing to have. */
 .report-payback-bar {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 16px;
+  padding: 8px 16px;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+/* ---- Report heading: the name in full, and what the trip is ---- */
+
+.topbar-spacer {
+  flex: 1;
+}
+
+.report-heading {
+  padding: 14px 16px 10px;
+}
+
+.report-heading .rename-form input {
+  width: 100%;
+}
+
+.report-title {
+  font-size: 1.35rem;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.report-title-btn {
+  display: inline;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.report-title-edit {
+  display: inline-flex;
+  margin-left: 8px;
+  vertical-align: 0.05em;
+  color: var(--muted);
+}
+
+.report-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 4px;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 0.88rem;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: var(--teal-light);
+  color: var(--teal-dark);
+}
+
+.report-details .status-chip {
+  margin-top: 0;
+}
+
+.status-chip.filed {
+  background: var(--border);
+  color: var(--text);
+}
+
+.status-chip.due {
   background: var(--orange-light);
   color: var(--orange-text);
-  font-size: 0.85rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* ---- Timeline ---- */
@@ -1250,16 +1450,28 @@ body {
   flex-direction: column;
 }
 
+/* One colour for every day. Each day used to get its own, and in winter the
+   cycle ran green, red, amber, teal: a red Day 2 read as an error whatever its
+   figures said. Colour is now kept for the one thing that is a warning, a day
+   over its meal allowance (.food-chip.over). Exported PDFs keep their own
+   per-day colours (colors.ts dayColor). */
 .day-divider {
-  /* background-color and color are set inline per day (see
-     src/colors.ts dayColor/contrastText) so each day gets a distinct,
-     contrast-checked color matching the PDF export. */
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
   padding: 8px 14px;
-  margin: 4px 0 14px;
+  margin: 4px 0 12px;
   border-radius: 10px;
+  background: var(--teal-light);
+  color: var(--teal-dark);
+}
+
+.day-divider.undated {
+  background: var(--card);
+  border: 1px dashed var(--field-border);
+  color: var(--text);
 }
 
 .day-divider-top {
@@ -1277,19 +1489,24 @@ body {
 
 .day-divider-date {
   font-size: 0.82rem;
-  /* The day colors are picked to clear 4.5:1 at full strength, so any opacity
-     here spends contrast that was only just budgeted for. 0.95 is enough to
-     read as secondary next to the label without eating into that margin. */
-  opacity: 0.95;
 }
 
-.day-divider-food {
-  display: flex;
+.food-chip {
+  display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.78rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--teal-dark);
+  font-size: 0.76rem;
   font-weight: 600;
-  opacity: 0.95;
+}
+
+/* #991b1b on #fee2e2: 6.8:1. */
+.food-chip.over {
+  background: #fee2e2;
+  color: #991b1b;
 }
 
 .timeline-item {
@@ -1329,10 +1546,6 @@ body {
   box-shadow: var(--shadow);
   margin-bottom: 14px;
   overflow: hidden;
-}
-
-.timeline-item[draggable] {
-  cursor: grab;
 }
 
 /* Back to a plain container. It was briefly a <button> wrapping the whole
@@ -1429,28 +1642,32 @@ body {
   outline-offset: -2px;
 }
 
+/* Body text colour, not the accent: in money, red reads as owed, and the
+   winter accent is cranberry. Totals keep the accent. */
 .expense-amount {
   font-weight: 700;
-  color: var(--purple-dark);
+  color: var(--text);
   white-space: nowrap;
+  align-self: flex-start;
+  padding-top: 2px;
 }
 
-.expense-actions {
+/* What an expense is missing, under its category: "No receipt", "No date". */
+.expense-flags {
   display: flex;
-  justify-content: flex-end;
-  gap: 2px;
-  border-top: 1px solid var(--border);
-  padding: 4px 8px;
-}
-
-.move-picker {
-  display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--border);
-  background: var(--bg);
+  gap: 4px;
+  margin-top: 4px;
+}
+
+/* --orange-text on --orange-light: 6.4:1. */
+.flag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--orange-light);
+  color: var(--orange-text);
+  font-size: 0.72rem;
+  font-weight: 600;
 }
 
 /* ---- Expense editor ---- */
@@ -2146,10 +2363,6 @@ body {
   .new-report-form {
     animation: sheet-up 0.38s var(--ease-out);
   }
-
-  .move-picker {
-    animation: drop-in 0.22s var(--ease-out);
-  }
 }
 
 @keyframes rise-in {
@@ -2263,4 +2476,183 @@ body {
     transform: translateX(-8%);
     opacity: 0;
   }
+}
+
+/* ---- Report menu: status and delete ---- */
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.toggle-row input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--teal);
+}
+
+.btn.danger-btn {
+  color: #b91c1c;
+  border-color: #fecaca;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---- Expense editor: layout, details, actions, full-size receipt ---- */
+
+.editor-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.editor-receipt,
+.editor-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Side by side on a wide screen, so the receipt stays in view while its
+   figures are checked; it sticks as the fields scroll. */
+@media (min-width: 900px) {
+  .app:has(.editor-layout) {
+    max-width: 1040px;
+  }
+
+  .editor-layout {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .editor-receipt {
+    flex: 1 1 50%;
+    position: sticky;
+    top: 84px;
+  }
+
+  .editor-fields {
+    flex: 1 1 50%;
+  }
+}
+
+.receipt-zoom-btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.more-details {
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+}
+
+.more-details > summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  color: var(--teal-dark);
+}
+
+.more-details[open] > summary {
+  margin-bottom: 8px;
+}
+
+.editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+.editor-actions .btn {
+  flex: 1 1 180px;
+  min-height: 46px;
+  justify-content: center;
+}
+
+.receipt-zoom-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(15, 23, 42, 0.88);
+  display: flex;
+}
+
+.receipt-zoom {
+  position: relative;
+  flex: 1;
+  display: flex;
+}
+
+.receipt-zoom-pages {
+  flex: 1;
+  overflow: auto;
+  touch-action: pan-x pan-y pinch-zoom;
+  padding: calc(env(safe-area-inset-top, 0px) + 56px) 12px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.receipt-zoom-pages img {
+  max-width: 100%;
+  height: auto;
+  background: #fff;
+  border-radius: 6px;
+}
+
+.receipt-zoom-close {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  right: 8px;
+  z-index: 1;
+  color: #fff;
+  background: rgba(15, 23, 42, 0.6);
+}
+
+/* ---- Undo toast ---- */
+
+.undo-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(92vw, 460px);
+  padding: 8px 8px 8px 16px;
+  border-radius: var(--radius);
+  background: var(--text);
+  color: #fff;
+  box-shadow: var(--shadow-float);
+  font-size: 0.92rem;
+  animation: update-banner-in 0.2s ease-out;
+}
+
+.undo-toast .btn.ghost {
+  background: transparent;
+  color: #fde68a;
+  border-color: transparent;
+  font-weight: 700;
+}
+
+.undo-toast .icon-btn {
+  color: #fff;
 }

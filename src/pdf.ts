@@ -67,7 +67,7 @@ function drawMealIcon(doc: jsPDF, cx: number, cy: number, size: number): void {
  * Build the report PDF: a summary page with every expense and the grand
  * total, followed by one full page per receipt image with its details below.
  */
-export async function exportReportPdf(report: Report, expenses: Expense[]): Promise<void> {
+export async function exportReportPdf(report: Report, expenses: Expense[]): Promise<boolean> {
   // Loaded on demand, like pdfReceipt.ts's PDF.js — jsPDF is sizeable and its
   // plugin-registration architecture means it doesn't tree-shake, so a static
   // import would ship it to every app launch even for someone who never
@@ -408,5 +408,6 @@ export async function exportReportPdf(report: Report, expenses: Expense[]): Prom
   // it succeeded when nothing was saved.
   const blob = doc.output('blob')
   const file = new File([blob], `${safeName}.pdf`, { type: 'application/pdf' })
-  await shareOrDownloadFile(file, `${report.name} — PDF export`)
+  // True once the browser took the file; false when the share sheet was closed.
+  return shareOrDownloadFile(file, `${report.name} — PDF export`)
 }

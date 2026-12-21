@@ -49,9 +49,10 @@ export function buildExpenseCsv(expenses: Expense[]): string {
  * Export a report's expenses to CSV. On mobile this opens the share sheet;
  * elsewhere it downloads.
  */
-export async function exportReportCsv(report: Report, expenses: Expense[]): Promise<void> {
+export async function exportReportCsv(report: Report, expenses: Expense[]): Promise<boolean> {
   const csv = UTF8_BOM + buildExpenseCsv(expenses)
   const safeName = safeFileName(report.name, 'expense_report')
   const file = new File([csv], `${safeName}.csv`, { type: 'text/csv;charset=utf-8' })
-  await shareOrDownloadFile(file, `${report.name} — CSV export`)
+  // True once the browser took the file; false when the share sheet was closed.
+  return shareOrDownloadFile(file, `${report.name} — CSV export`)
 }
