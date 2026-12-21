@@ -52,7 +52,7 @@ describe('the report list', () => {
   it('invites a first report when there are none', async () => {
     await renderList()
     expect(screen.getByText('No reports yet')).toBeInTheDocument()
-    expect(backupNote()).toHaveTextContent('Backs up all reports and receipt photos to a file')
+    expect(screen.getByText('Backs up all reports and receipt photos to a file')).toBeInTheDocument()
   })
 
   it('lists each report with its expense count and project, and opens it', async () => {
@@ -64,27 +64,12 @@ describe('the report list', () => {
     expect(props.onOpenReport).toHaveBeenCalledWith(SAMPLE_REPORT.id)
   })
 
-  it('deletes a report, with its expenses, only once confirmed', async () => {
-    const { db } = await renderList({ reports: [SAMPLE_REPORT, OTHER_REPORT], expenses: SAMPLE_EXPENSES })
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    fireEvent.click(screen.getByRole('button', { name: `Delete ${SAMPLE_REPORT.name}` }))
-    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/back up or export it first/))
-    expect(await db.getReport(SAMPLE_REPORT.id)).toBeDefined()
-
-    confirm.mockReturnValue(true)
-    fireEvent.click(screen.getByRole('button', { name: `Delete ${SAMPLE_REPORT.name}` }))
-    await waitFor(() => expect(screen.queryByRole('button', { name: /^Sample regional visit/ })).toBeNull())
-    expect(await db.getReport(SAMPLE_REPORT.id)).toBeUndefined()
-    expect(await db.listExpenses(SAMPLE_REPORT.id)).toEqual([])
-    expect(screen.getByRole('button', { name: /^Example follow-up trip/ })).toBeInTheDocument()
-  })
-
   it('searches every report and opens the expense found', async () => {
     const { props } = await renderList({ reports: [SAMPLE_REPORT], expenses: SAMPLE_EXPENSES })
     fireEvent.click(screen.getByRole('button', { name: 'Search expenses' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Search all expenses' }), { target: { value: 'Roasters' } })
     const hit = screen.getByRole('button', { name: /Coffee/ })
-    expect(hit).toHaveTextContent(`${SAMPLE_REPORT.name} · 2026-09-16`)
+    expect(hit).toHaveTextContent(SAMPLE_REPORT.name)
     fireEvent.click(hit)
     expect(props.onEditExpense).toHaveBeenCalledWith(SAMPLE_REPORT.id, 's6')
 

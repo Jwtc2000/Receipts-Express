@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { resetFakeIndexedDB } from '../test/idb-reset'
 import { SAMPLE_EXPENSES, SAMPLE_REPORT } from '../test/sampleReport'
-import { formatMoney, formatTotal, type Report } from '../types'
+import { formatMoney, formatTotal } from '../types'
 
 // The report screen, rendered whole against a fake IndexedDB holding the
 // invented sample report. Only the edges are replaced: the PDF builder (its
@@ -23,8 +23,6 @@ vi.mock('../share', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../share')>()),
   shareOrDownloadFile,
 }))
-
-const OTHER_REPORT: Report = { id: 'other-report', name: 'Example follow-up trip', createdAt: 1789100000000 }
 
 beforeEach(() => {
   resetFakeIndexedDB()
@@ -50,14 +48,12 @@ async function renderReport({ reports = [SAMPLE_REPORT], expenses = SAMPLE_EXPEN
   const { default: ReportView } = await import('./ReportView')
   const props = { reportId: SAMPLE_REPORT.id, onBack: vi.fn(), onAddExpense: vi.fn(), onEditExpense: vi.fn(), onDeleted: vi.fn() }
   const view = render(<ReportView {...props} />)
-  await screen.findByRole('heading', { level: 1, name: SAMPLE_REPORT.name })
+  await screen.findByRole('heading', { level: 1, name: /^Sample regional visit/ })
   // The list is filled in after the report itself.
   await screen.findAllByText('Travel adapter')
   return { db, props, ...view }
 }
 
-/** The card holding an expense, found by its title. */
-const card = (title: string) => screen.getByRole('button', { name: title }).closest('.expense-card') as HTMLElement
 /** The parts of a mixed-currency total, in an order that doesn't depend on the list's. */
 const totalParts = (total: string) => total.split(' + ').sort()
 const shownTotal = () => totalParts(document.querySelector('.report-summary-bar strong')?.textContent ?? '')
@@ -73,7 +69,13 @@ describe('the report screen', () => {
 
   it('says how much the employee owes the card company for personal portions', async () => {
     await renderReport()
-    expect(screen.getByText(/Employee pays credit card company/)).toBeInTheDocument()
+    expect(screen.getByText(/Personal charges to repay/)).toBeInTheDocument()
+  })
+
+  it('shows each amount in its own currency', async () => {
+    await renderReport()
+    const hotel = screen.getByRole('button', { name: 'Hotel' }).closest('.expense-card') as HTMLElement
+    expect(within(hotel).getByText(formatMoney(189, 'EUR'))).toBeInTheDocument()
   })
 
   it('opens an expense from its title', async () => {
@@ -85,7 +87,7 @@ describe('the report screen', () => {
   it('goes back when the report no longer exists', async () => {
     const { default: ReportView } = await import('./ReportView')
     const onBack = vi.fn()
-    render(<ReportView reportId="gone" onBack={onBack} onAddExpense={vi.fn()} onEditExpense={vi.fn()} />)
+    render(<ReportView reportId="gone" onBack={onBack} onAddExpense={vi.fn()} onEditExpense={vi.fn()} onDeleted={vi.fn()} />)
     await waitFor(() => expect(onBack).toHaveBeenCalled())
   })
 
@@ -94,7 +96,7 @@ describe('the report screen', () => {
     await db.saveReport(SAMPLE_REPORT)
     const { default: ReportView } = await import('./ReportView')
     const onAddExpense = vi.fn()
-    render(<ReportView reportId={SAMPLE_REPORT.id} onBack={vi.fn()} onAddExpense={onAddExpense} onEditExpense={vi.fn()} />)
+    render(<ReportView reportId={SAMPLE_REPORT.id} onBack={vi.fn()} onAddExpense={onAddExpense} onEditExpense={vi.fn()} onDeleted={vi.fn()} />)
     expect(await screen.findByText('No expenses yet')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: /add expense/i }))
@@ -199,21 +201,21 @@ describe('searching the report', () => {
 describe('renaming the report', () => {
   it('saves the new name', async () => {
     const { db } = await renderReport()
-    fireEvent.click(screen.getByRole('button', { name: /^rename report/i }))
+    fireEvent.click(screen.getByRole('button', { name: /\(rename\)$/ }))
     const input = screen.getByRole('textbox', { name: 'Report name' })
     fireEvent.change(input, { target: { value: '  Sample visit, renamed  ' } })
     fireEvent.submit(input.closest('form')!)
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sample visit, renamed' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: /^Sample visit, renamed/ })).toBeInTheDocument()
     await waitFor(async () => expect((await db.getReport(SAMPLE_REPORT.id))?.name).toBe('Sample visit, renamed'))
   })
 
   it('keeps the old name when the new one is blank', async () => {
     const { db } = await renderReport()
-    fireEvent.click(screen.getByRole('button', { name: /^rename report/i }))
+    fireEvent.click(screen.getByRole('button', { name: /\(rename\)$/ }))
     const input = screen.getByRole('textbox', { name: 'Report name' })
     fireEvent.change(input, { target: { value: '   ' } })
     fireEvent.blur(input)
-    expect(await screen.findByRole('heading', { level: 1, name: SAMPLE_REPORT.name })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: /^Sample regional visit/ })).toBeInTheDocument()
     expect((await db.getReport(SAMPLE_REPORT.id))?.name).toBe(SAMPLE_REPORT.name)
   })
 })
@@ -314,47 +316,5 @@ describe('the report menu', () => {
     } finally {
       localStorage.removeItem('br.profile')
     }
-  })
-})
-
-// The controls on each expense card. The auto-sort change in progress
-// replaces these (moving goes to the expense editor's report picker), and
-// this block goes with them.
-describe('the controls on an expense card', () => {
-  it('moves an expense to the end of another report', async () => {
-    const db = await import('../db')
-    await db.saveExpense({ ...SAMPLE_EXPENSES[0], id: 'already-there', reportId: OTHER_REPORT.id, position: 0 })
-    await renderReport({ reports: [SAMPLE_REPORT, OTHER_REPORT] })
-
-    fireEvent.click(within(card('Flight')).getByRole('button', { name: 'Move to another report' }))
-    fireEvent.click(within(card('Flight')).getByRole('button', { name: OTHER_REPORT.name }))
-
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Flight' })).toBeNull())
-    expect(screen.getByText(/^7 expenses/)).toBeInTheDocument()
-    expect(await db.getExpense('s1')).toMatchObject({ reportId: OTHER_REPORT.id, position: 1 })
-  })
-
-  it('offers no move when there is no other report', async () => {
-    await renderReport()
-    expect(screen.queryByRole('button', { name: 'Move to another report' })).toBeNull()
-  })
-
-  it('deletes an expense only once confirmed', async () => {
-    const { db } = await renderReport()
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    fireEvent.click(within(card('Hotel')).getByRole('button', { name: 'Delete' }))
-    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/Delete "Hotel" and its receipt/))
-    expect(await db.getExpense('s5')).toBeDefined()
-
-    confirm.mockReturnValue(true)
-    fireEvent.click(within(card('Hotel')).getByRole('button', { name: 'Delete' }))
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Hotel' })).toBeNull())
-    expect(await db.getExpense('s5')).toBeUndefined()
-    expect(shownTotal()).toEqual(totalParts(formatTotal(SAMPLE_EXPENSES.filter((e) => e.id !== 's5'))))
-  })
-
-  it('shows each amount in its own currency', async () => {
-    await renderReport()
-    expect(within(card('Hotel')).getByText(formatMoney(189, 'EUR'))).toBeInTheDocument()
   })
 })
