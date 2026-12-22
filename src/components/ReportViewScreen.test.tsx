@@ -220,6 +220,28 @@ describe('renaming the report', () => {
   })
 })
 
+describe('a report changed in another tab', () => {
+  // The whole record was written back from this screen's copy, which undid the
+  // other tab's change, or brought back a report deleted there.
+  it('keeps the other change when this tab records an export', async () => {
+    const { db } = await renderReport()
+    await db.updateReport(SAMPLE_REPORT.id, (r) => ({ ...r, name: 'Renamed elsewhere' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+    fireEvent.click(screen.getByRole('button', { name: /export as pdf/i }))
+    await waitFor(async () => expect((await db.getReport(SAMPLE_REPORT.id))?.exportedAt).toBeDefined())
+    expect((await db.getReport(SAMPLE_REPORT.id))?.name).toBe('Renamed elsewhere')
+  })
+
+  it('stays deleted, and this tab goes back to the list', async () => {
+    const { db, props } = await renderReport()
+    await db.deleteReport(SAMPLE_REPORT.id)
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+    fireEvent.click(screen.getByRole('button', { name: /export as pdf/i }))
+    await waitFor(() => expect(props.onBack).toHaveBeenCalled())
+    expect(await db.listReports()).toEqual([])
+  })
+})
+
 describe('the report menu', () => {
   async function openMenu() {
     fireEvent.click(menuButton())

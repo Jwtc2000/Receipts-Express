@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BACKED_UP_EVENT, BackupTooLargeError, exportBackup, lastBackupAt } from '../backup'
+import { BACKED_UP_EVENT, BackupTooLargeError, backupResult, exportBackup, lastBackupAt } from '../backup'
 import { listAllExpenses } from '../db'
 import { isInstalled } from '../welcome'
 
@@ -54,7 +54,7 @@ export default function StorageWarning() {
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
-  const [done, setDone] = useState(false)
+  const [done, setDone] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -109,9 +109,9 @@ export default function StorageWarning() {
     return (
       <section className="storage-warning" aria-label="Backup">
         <div className="storage-warning-body">
-          <p role="status">Backup file created. Check that it saved.</p>
+          <p role="status">{done}</p>
         </div>
-        <button type="button" className="btn ghost small" onClick={() => setDone(false)}>
+        <button type="button" className="btn ghost small" onClick={() => setDone(null)}>
           Done
         </button>
       </section>
@@ -133,8 +133,11 @@ export default function StorageWarning() {
     setBusy(true)
     setNote('')
     try {
-      if (await exportBackup()) setDone(true)
-      else setNote('Backup cancelled')
+      const handedOver = await exportBackup()
+      const result = handedOver && backupResult(handedOver)
+      // With a photo missing from the file, the reminder stays and names it.
+      if (result && result.ok) setDone(result.text)
+      else setNote(result ? result.text : 'Backup cancelled')
     } catch (err) {
       setNote(err instanceof BackupTooLargeError ? err.message : 'Backup failed. Try again.')
     } finally {

@@ -94,7 +94,7 @@ describe('the backup reminder', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Back up now' }))
     await waitFor(() => expect(screen.queryByText(TITLE)).toBeNull())
     await userEvent.click(await screen.findByRole('button', { name: 'Done' }))
-    expect(screen.queryByText(/Check that it saved/)).toBeNull()
+    expect(screen.queryByText(/check it saved/)).toBeNull()
     expect(shareOrDownloadFile).toHaveBeenCalledOnce()
     expect(localStorage.getItem('br.lastBackupAt')).not.toBeNull()
   })
@@ -105,6 +105,22 @@ describe('the backup reminder', () => {
     await open()
     await userEvent.click(await screen.findByRole('button', { name: 'Back up now' }))
     expect(await screen.findByText('Backup cancelled')).toBeInTheDocument()
+    expect(screen.getByText(TITLE)).toBeInTheDocument()
+    expect(localStorage.getItem('br.lastBackupAt')).toBeNull()
+  })
+
+  it('stays, and names the receipt, when a photo is missing from the backup', async () => {
+    browser()
+    const db = await open()
+    const stored = await db.readEverything()
+    const expense = { ...stored.expenses[0], title: 'Hotel', imageId: 'bad', extraImageIds: undefined }
+    vi.spyOn(db, 'readEverything').mockResolvedValueOnce({
+      ...stored,
+      expenses: [expense],
+      images: [{ id: 'bad', blob: { size: 5 } as Blob }], // not a Blob: reading it fails
+    })
+    await userEvent.click(await screen.findByRole('button', { name: 'Back up now' }))
+    expect(await screen.findByText(/couldn't read the receipt photo for "Hotel"/)).toBeInTheDocument()
     expect(screen.getByText(TITLE)).toBeInTheDocument()
     expect(localStorage.getItem('br.lastBackupAt')).toBeNull()
   })

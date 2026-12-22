@@ -8,7 +8,7 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
-## [1.33.2] - 2026-12-22
+## [1.33.3] - 2026-12-22
 
 ### Changed
 - **Calmer reminders to back up.** "This browser may erase your receipts" is now
@@ -24,6 +24,32 @@ merge to `main` that changes app behavior gets a version bump and a tag.
   starts empty. It now says to back up first and restore there.
 - The reminder stayed hidden in a Safari tab that had been promised lasting
   storage. Safari does not say that promise covers the one-week rule.
+
+## [1.33.2] - 2026-12-22
+
+### Fixed
+- **One photo the browser could no longer read stopped every backup,** and the
+  PDF of the report it was in. The backup now holds everything else and names
+  the expense to photograph again, and the PDF has a page that says so.
+- **A receipt could be attached to the wrong expense.** If "Save and scan next"
+  failed because storage was full, the next photo was put on whichever expense
+  was opened next, in place of its own. It now waits for the first expense to
+  be saved.
+- **An expense could disappear with two tabs open.** Saved into a report that
+  the other tab had deleted, it was never shown again. It now goes into a new
+  report.
+- With a report open in two tabs, exporting or changing it in one undid changes
+  made in the other, or brought back a report deleted there.
+- Saving an expense that was deleted in another tab put it back without its
+  receipt.
+- Each failed save of a first receipt, with storage full, left an empty report.
+- A double tap on Create made two reports.
+- A backup of more than 5,000 photos, 10,000 expenses or 1,000 reports could be
+  made but not restored.
+- A restore that doesn't fit on the device now says so, and that nothing was
+  changed.
+- Safari doesn't keep photos in a private window, and saving one there said only
+  that something went wrong. The app now says why, and to use a normal window.
 
 ## [1.33.1] - 2026-12-22
 

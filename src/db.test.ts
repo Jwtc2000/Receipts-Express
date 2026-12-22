@@ -25,6 +25,70 @@ function makeExpense(overrides: Partial<Expense> = {}): Expense {
 }
 
 describe('saveExpenseWithImage', () => {
+  beforeEach(async () => {
+    const db = await import('./db')
+    await db.saveReport({ id: 'report-1', name: 'Trip', createdAt: 1 })
+  })
+
+  // Saved into a report another tab had deleted, an expense looked saved and
+  // was never shown again.
+  it('refuses an expense whose report is gone, and writes none of it', async () => {
+    const db = await import('./db')
+    await db.deleteReport('report-1')
+    const image = { id: 'image-1', blob: new Blob(['data']) }
+    await expect(db.saveExpenseWithImage(makeExpense({ imageId: image.id }), [image], [])).rejects.toThrow(
+      db.ReportGoneError,
+    )
+    expect(await db.listAllExpenses()).toEqual([])
+    expect(await db.getImage(image.id)).toBeUndefined()
+  })
+
+  // Safari's private windows refuse photos, and the transaction itself says
+  // only that it was aborted. The app told people "something went wrong".
+  it("passes on Safari's own reason when a private window refuses the photo", async () => {
+    const db = await import('./db')
+    const put = IDBObjectStore.prototype.put
+    const refusal = new DOMException('Error preparing Blob/File data to be stored in object store', 'UnknownError')
+    const order: string[] = []
+    const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+      order.push(this.name)
+      const request = put.apply(this, args)
+      if (this.name === 'images') {
+        Object.defineProperty(request, 'error', { get: () => refusal, set: () => {} })
+        queueMicrotask(() => request.transaction!.abort())
+      }
+      return request
+    })
+    const made = { id: 'made', name: 'New', createdAt: 2 }
+    const image = { id: 'image-1', blob: new Blob(['data']) }
+    const err = await db
+      .saveExpenseWithImage(makeExpense({ reportId: 'made', imageId: image.id }), [image], [], made)
+      .catch((e: unknown) => e)
+    spy.mockRestore()
+    expect(db.isPrivateWindowError(err)).toBe(true)
+    // Photos first: after any other request, the refusal left the database stuck.
+    expect(order[0]).toBe('images')
+    expect(await db.getReport('made')).toBeUndefined()
+  })
+
+  // The new report used to be saved first, so every failed try left an empty one.
+  it('leaves no report behind when the expense made with it cannot be saved', async () => {
+    const db = await import('./db')
+    const put = IDBObjectStore.prototype.put
+    const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+      const request = put.apply(this, args)
+      if (this.name === 'expenses') this.transaction.abort()
+      return request
+    })
+    const made = { id: 'made', name: 'Expenses, July 2026', createdAt: 2 }
+    await expect(db.saveExpenseWithImage(makeExpense({ reportId: 'made' }), [], [], made)).rejects.toThrow()
+    spy.mockRestore()
+    expect(await db.getReport('made')).toBeUndefined()
+
+    await db.saveExpenseWithImage(makeExpense({ reportId: 'made' }), [], [], made)
+    expect(await db.getReport('made')).toEqual(made)
+    expect(await db.listExpenses('made')).toHaveLength(1)
+  })
   it('replaces the image and drops the old one only after the new one is written', async () => {
     const db = await import('./db')
     const oldImage = { id: 'image-old', blob: new Blob(['old']) }
@@ -229,5 +293,23 @@ describe('the copy kept for Undo', () => {
     read.mockRestore()
     expect(snapshot.expenses).toHaveLength(1)
     expect(snapshot.images.map((i) => i.id)).toEqual(['p2'])
+  })
+})
+
+describe('updateReport', () => {
+  it('changes the report as it is stored now, and never brings back a deleted one', async () => {
+    const db = await import('./db')
+    await db.saveReport({ id: 'r1', name: 'Trip', createdAt: 1 })
+    await db.updateReport('r1', (r) => ({ ...r, dailyMealAllowance: 55 }))
+    expect(await db.updateReport('r1', (r) => ({ ...r, exportedAt: 9 }))).toEqual({
+      id: 'r1',
+      name: 'Trip',
+      createdAt: 1,
+      dailyMealAllowance: 55,
+      exportedAt: 9,
+    })
+    await db.deleteReport('r1')
+    expect(await db.updateReport('r1', (r) => ({ ...r, name: 'Back' }))).toBeUndefined()
+    expect(await db.listReports()).toEqual([])
   })
 })

@@ -51,6 +51,27 @@ const restoreInput = (container: HTMLElement) => container.querySelector<HTMLInp
 const asFile = (backup: unknown) => new File([JSON.stringify(backup)], 'backup.json', { type: 'application/json' })
 
 describe('the report list', () => {
+  it('makes one report from a double tap on the button', async () => {
+    const { db, container } = await renderList({ reports: [OTHER_REPORT] })
+    fireEvent.click(screen.getByRole('button', { name: /new report/i }))
+    const form = container.querySelector<HTMLFormElement>('.new-report-form')!
+    fireEvent.change(form.querySelector('input')!, { target: { value: 'Twice' } })
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    await waitFor(async () => expect((await db.listReports()).length).toBeGreaterThan(1))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect((await db.listReports()).filter((r) => r.name === 'Twice')).toHaveLength(1)
+  })
+
+  it('says the storage is full when a restore does not fit, and that nothing changed', async () => {
+    const { db, container } = await renderList({ reports: [OTHER_REPORT] })
+    vi.spyOn(db, 'importBackupData').mockRejectedValueOnce(new DOMException('', 'QuotaExceededError'))
+    const backup = { app: 'receipts-express', version: 1, reports: [SAMPLE_REPORT], expenses: [], images: [] }
+    fireEvent.change(restoreInput(container), { target: { files: [asFile(backup)] } })
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Restore' }))
+    await waitFor(() => expect(backupNote()).toHaveTextContent(/storage is full. Nothing was changed/))
+  })
+
   it('invites a first report when there are none', async () => {
     await renderList()
     expect(screen.getByText('No reports yet')).toBeInTheDocument()

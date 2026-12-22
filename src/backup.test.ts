@@ -406,7 +406,7 @@ describe('validateBackup', () => {
     const { validateBackup } = await import('./backup')
     // The count check runs before per-image decoding, so these don't need
     // to be real images to exercise the cap.
-    const images = Array.from({ length: 5001 }, (_, i) => ({ id: `img${i}`, dataUrl: '' }))
+    const images = Array.from({ length: 50_001 }, (_, i) => ({ id: `img${i}`, dataUrl: '' }))
     await expect(validateBackup(asFile(validBackup({ images })))).rejects.toThrow(/too many images/i)
   })
 })
@@ -506,23 +506,23 @@ describe('validateBackup / commitBackup split', () => {
  * capped none; the file-size ceiling bounds it.
  */
 describe('validateBackup record and size ceilings', () => {
-  it('rejects a file with more than 1000 reports', async () => {
+  it('rejects a file with more than 10000 reports', async () => {
     const { validateBackup } = await import('./backup')
     // The count check runs before per-record validation, so these need no shape.
-    const reports = Array.from({ length: 1001 }, () => ({}))
+    const reports = Array.from({ length: 10_001 }, () => ({}))
     await expect(
       // @ts-expect-error deliberately shapeless — only the count is under test
       validateBackup(asFile(validBackup({ reports, expenses: [] }))),
-    ).rejects.toThrow(/more than 1000 reports/)
+    ).rejects.toThrow(/more than 10000 reports/)
   })
 
-  it('rejects a file with more than 10000 expenses', async () => {
+  it('rejects a file with more than 100000 expenses', async () => {
     const { validateBackup } = await import('./backup')
-    const expenses = Array.from({ length: 10001 }, () => ({}))
+    const expenses = Array.from({ length: 100_001 }, () => ({}))
     await expect(
       // @ts-expect-error deliberately shapeless — only the count is under test
       validateBackup(asFile(validBackup({ expenses }))),
-    ).rejects.toThrow(/more than 10000 expenses/)
+    ).rejects.toThrow(/more than 100000 expenses/)
   })
 
   // The screens cap text at 2,000 characters from 1.13.0; before that nothing
@@ -556,8 +556,8 @@ describe('validateBackup record and size ceilings', () => {
   it('rejects an expense listing more receipt pages than the image cap allows', async () => {
     const { validateBackup } = await import('./backup')
     const bad = validBackup()
-    bad.expenses[0].extraImageIds = Array.from({ length: 5001 }, (_, i) => `img${i}`)
-    await expect(validateBackup(asFile(bad))).rejects.toThrow(/more than 5000 receipt pages/)
+    bad.expenses[0].extraImageIds = Array.from({ length: 50_001 }, (_, i) => `img${i}`)
+    await expect(validateBackup(asFile(bad))).rejects.toThrow(/more than 50000 receipt pages/)
   })
 })
 
@@ -625,7 +625,7 @@ describe('the profile in a backup', () => {
     await db.saveReport({ id: 'r1', name: 'Trip', createdAt: 1 })
     saveProfile(makeProfile())
 
-    expect(await exportBackup()).toBe(true)
+    expect(await exportBackup()).toEqual({ unreadable: [] })
     const exported = shareOrDownloadFile.mock.calls[0][0] as File
 
     localStorage.clear()
@@ -645,7 +645,7 @@ describe('the profile in a backup', () => {
     await db.saveExpense({ ...expense, id: 'kept', reportId: 'r1' })
     await db.saveExpense({ ...expense, id: 'orphan', reportId: 'deleted-report' })
 
-    expect(await exportBackup()).toBe(true)
+    expect(await exportBackup()).toEqual({ unreadable: [] })
     const exported = shareOrDownloadFile.mock.calls[0][0] as File
 
     const plan = await validateBackup(exported)
@@ -659,10 +659,36 @@ describe('the profile in a backup', () => {
     const huge = { size: backup.MAX_EXPORT_IMAGE_BYTES + 1 } as Blob
     const [expense] = validBackup().expenses
     await db.saveExpense({ ...expense, imageId: 'i1' })
-    vi.spyOn(db, 'listAllImages').mockResolvedValueOnce([{ id: 'i1', blob: huge }])
+    const stored = await db.readEverything()
+    vi.spyOn(db, 'readEverything').mockResolvedValueOnce({ ...stored, images: [{ id: 'i1', blob: huge }] })
 
     await expect(backup.exportBackup()).rejects.toThrow(backup.BackupTooLargeError)
     expect(shareOrDownloadFile).not.toHaveBeenCalled()
+  })
+
+  it('restores a file that holds a photo with nothing in it, and counts that photo as missing', async () => {
+    const { validateBackup } = await import('./backup')
+    const backup = validBackup({ images: [{ id: 'i1', dataUrl: 'data:image/jpeg;base64,' }] })
+    backup.expenses[0].imageId = 'i1'
+    const plan = await validateBackup(asFile(backup))
+    expect(plan.expenses).toHaveLength(1)
+    expect(plan.counts.missingImages).toBe(1)
+  })
+
+  // The restore took 5,000 photos and the export had no such limit.
+  it('restores a backup of more than 5,000 photos', async () => {
+    const { validateBackup } = await import('./backup')
+    const [expense] = validBackup().expenses
+    const n = 5001
+    const plan = await validateBackup(
+      asFile(
+        validBackup({
+          expenses: Array.from({ length: n }, (_, i) => ({ ...expense, id: `e${i}`, imageId: `i${i}` })),
+          images: Array.from({ length: n }, (_, i) => ({ id: `i${i}`, dataUrl: 'data:image/jpeg;base64,AAAA' })),
+        }),
+      ),
+    )
+    expect(plan.images).toHaveLength(n)
   })
 
   it('does not count or export an image that no kept expense references', async () => {
@@ -670,9 +696,10 @@ describe('the profile in a backup', () => {
     const backup = await import('./backup')
     await db.saveReport({ id: 'r1', name: 'Trip', createdAt: 1 })
     const huge = { size: backup.MAX_EXPORT_IMAGE_BYTES + 1 } as Blob
-    vi.spyOn(db, 'listAllImages').mockResolvedValueOnce([{ id: 'stranded', blob: huge }])
+    const stored = await db.readEverything()
+    vi.spyOn(db, 'readEverything').mockResolvedValueOnce({ ...stored, images: [{ id: 'stranded', blob: huge }] })
 
-    expect(await backup.exportBackup()).toBe(true)
+    expect(await backup.exportBackup()).toEqual({ unreadable: [] })
     const exported = shareOrDownloadFile.mock.calls[0][0] as File
     expect(JSON.parse(await exported.text()).images).toEqual([])
   })
@@ -685,7 +712,7 @@ describe('the profile in a backup', () => {
     const { exportBackup } = await import('./backup')
     await db.saveReport({ id: 'r1', name: 'Trip', createdAt: 1 })
 
-    expect(await exportBackup()).toBe(true)
+    expect(await exportBackup()).toEqual({ unreadable: [] })
     const exported = shareOrDownloadFile.mock.calls[0][0] as File
 
     expect(JSON.parse(await exported.text())).not.toHaveProperty('profile')
