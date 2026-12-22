@@ -101,6 +101,86 @@ describe('the report list', () => {
   })
 })
 
+describe('expenses stored without a report', () => {
+  const hidden = SAMPLE_EXPENSES.slice(0, 2).map((e) => ({ ...e, reportId: 'deleted-elsewhere' }))
+  // The images can't be stored under jsdom, so an expense that names one has lost it.
+  const withoutPhotos = hidden.map(({ imageId: _i, extraImageIds: _x, ...e }) => e)
+
+  it('says nothing when there are none', async () => {
+    await renderList({ reports: [SAMPLE_REPORT], expenses: SAMPLE_EXPENSES })
+    expect(screen.queryByText(/hidden expense/i)).toBeNull()
+  })
+
+  it('offers them even with no reports, and brings them back in a new one', async () => {
+    const { db } = await renderList({ expenses: withoutPhotos })
+    expect(screen.getByText('2 hidden expenses found')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Bring them back' }))
+    await screen.findByText('Brought back 2 expenses, in a new report called "Recovered expenses".')
+    expect(screen.getByRole('button', { name: /^Recovered expenses/ })).toHaveTextContent('2 expenses')
+    const [report] = await db.listReports()
+    expect(await db.listExpenses(report.id)).toHaveLength(2)
+    expect(await db.listHiddenExpenses()).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    expect(screen.queryByText(/hidden expense/i)).toBeNull()
+  })
+
+  it('names the one whose photo is gone', async () => {
+    await renderList({ expenses: [withoutPhotos[0], { ...withoutPhotos[1], title: 'Example dinner', imageId: 'gone' }] })
+    fireEvent.click(screen.getByRole('button', { name: 'Bring them back' }))
+    await screen.findByText(/1 of them has lost a receipt photo .*: Example dinner\. Photograph that receipt again/)
+  })
+
+  it('leaves everything as it was when it fails', async () => {
+    const { db } = await renderList({ expenses: withoutPhotos })
+    vi.spyOn(db, 'recoverHiddenExpenses').mockRejectedValueOnce(new Error('no'))
+    fireEvent.click(screen.getByRole('button', { name: 'Bring them back' }))
+    await screen.findByText(/Couldn't bring them back. Nothing was changed/)
+    expect(screen.getByRole('button', { name: 'Bring them back' })).toBeEnabled()
+  })
+
+  it('makes one report from two taps', async () => {
+    const { db } = await renderList({ expenses: withoutPhotos })
+    const { makeRecoveredReport } = await import('../filing')
+    const both = await Promise.all([1, 2].map(() => db.recoverHiddenExpenses(makeRecoveredReport())))
+    expect(both.map((b) => b.moved.length).sort()).toEqual([0, 2])
+    expect(await db.listReports()).toHaveLength(1)
+  })
+})
+
+describe('restoring a damaged backup', () => {
+  const whole = JSON.stringify({
+    app: 'receipts-express',
+    version: 1,
+    exportedAt: '2026-12-20T10:00:00.000Z',
+    reports: [SAMPLE_REPORT],
+    expenses: SAMPLE_EXPENSES.map(({ imageId: _i, extraImageIds: _x, ...e }) => e),
+    images: [],
+  })
+
+  it('offers what can be read, says what is lost, and says it again afterwards', async () => {
+    const { db, container } = await renderList()
+    const cut = whole.slice(0, whole.indexOf(`"id":"${SAMPLE_EXPENSES[3].id}"`) + 20)
+    fireEvent.change(restoreInput(container), { target: { files: [new File([cut], 'backup.json')] } })
+    const sheet = await screen.findByRole('dialog', { name: 'Restore what can be read?' })
+    expect(sheet).toHaveTextContent('This file is damaged. 1 report and 3 expenses can be brought back from it.')
+    expect(sheet).toHaveTextContent('The file stops partway through its expenses')
+    expect(await db.listReports()).toEqual([])
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Restore' }))
+    await waitFor(() =>
+      expect(backupNote()).toHaveTextContent(
+        'Restored 1 report, 3 expenses from a damaged file. Not recovered: anything after the point where the file stops and any profile it held. Check the amounts against your receipts, and keep the file.',
+      ),
+    )
+    expect(await db.listExpenses(SAMPLE_REPORT.id)).toHaveLength(3)
+  })
+
+  it('says what is wrong with the file when nothing in it can be read', async () => {
+    const { container } = await renderList()
+    fireEvent.change(restoreInput(container), { target: { files: [new File([whole.slice(0, 90)], 'backup.json')] } })
+    await waitFor(() => expect(backupNote()).toHaveTextContent("Couldn't restore: That file isn't valid JSON"))
+  })
+})
+
 describe('creating a report', () => {
   async function startNewReport() {
     fireEvent.click(screen.getByRole('button', { name: /new report/i }))

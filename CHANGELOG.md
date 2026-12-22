@@ -8,6 +8,19 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.34.0] - 2026-12-22
+
+### Added
+- **Expenses that disappeared can be brought back.** Before 1.33.2, an expense
+  saved into a report that another tab had just deleted was stored but never
+  shown. If there are any on this device, the home screen says how many and puts
+  them in a new report, "Recovered expenses". It names any whose photo is gone.
+- **A damaged backup restores as much as can be read.** A file that was cut off,
+  or had one bad record, was refused whole. The restore prompt now says how many
+  reports and expenses can be brought back and what is lost, before anything is
+  written, and says it again afterwards. An expense already on this device is
+  left alone if the file has lost its photo. Sound backups restore as before.
+
 ## [1.33.2] - 2026-12-22
 
 ### Fixed

@@ -122,3 +122,8 @@ export function newReportName(date: string): string {
   const month = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
   return `${NEW_REPORT_PREFIX}${month}`
 }
+
+/** A new report for expenses found without theirs: hidden ones, or ones from a damaged backup. */
+export function makeRecoveredReport(): Report {
+  return { id: newId(), name: 'Recovered expenses', createdAt: Date.now(), startDate: '', endDate: '' }
+}

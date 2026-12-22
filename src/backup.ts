@@ -8,9 +8,9 @@ import { shareOrDownloadFile } from './share'
 // The app's name before it became Fareleaf in 1.27.0, kept on purpose: this is
 // what every earlier version checks a backup for, so changing it would stop them
 // restoring a backup made today. It is never shown to anyone.
-const APP_ID = 'receipts-express'
+export const APP_ID = 'receipts-express'
 // Backups written before the first rename carry this id; still accepted on import.
-const LEGACY_APP_IDS = ['best-receipts']
+export const LEGACY_APP_IDS = ['best-receipts']
 
 export interface BackupFile {
   app: string
@@ -34,13 +34,13 @@ export interface BackupFile {
 // a hostile/corrupted backup: a crafted `dataUrl` can't turn into an outbound
 // network request.
 const DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,([a-zA-Z0-9+/]+=?=?)$/
-const EMPTY_IMAGE_RE = /^data:((image\/(png|jpeg|jpg|webp|gif)|application\/octet-stream);base64,)?$/
+export const EMPTY_IMAGE_RE = /^data:((image\/(png|jpeg|jpg|webp|gif)|application\/octet-stream);base64,)?$/
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024 // generous ceiling for one receipt photo
 // Far above what a phone holds: the total below is reached first by any real
 // photos. It was 5,000 until 1.32.2, which a backup of small pages could pass,
 // and the app then refused to restore a file it had written itself.
-const MAX_IMAGES = 50_000
-const MAX_TOTAL_IMAGE_BYTES = 500 * 1024 * 1024
+export const MAX_IMAGES = 50_000
+export const MAX_TOTAL_IMAGE_BYTES = 500 * 1024 * 1024
 
 // The backup is one JSON document, built and read back as a single string.
 // Chromium caps a string at about 512 million characters, and base64 turns
@@ -97,8 +97,8 @@ export class BackupTooLargeError extends Error {
 // note of any length can be on someone's phone and in their backups, and any
 // limit here would refuse one of them. Fields the app does not know are
 // dropped (see pickReport), and the file-size ceiling bounds the rest.
-const MAX_REPORTS = 10_000
-const MAX_EXPENSES = 100_000
+export const MAX_REPORTS = 10_000
+export const MAX_EXPENSES = 100_000
 /**
  * Longest text the screens let anyone type into a field. ReportList.tsx and
  * ReportView.tsx import it; ExpenseEditor.tsx repeats it as MAX_FIELD_LENGTH
@@ -109,7 +109,7 @@ export const MAX_STRING_LENGTH = 2000
 // A file this large cannot be a backup the app wrote: the export refuses past
 // MAX_EXPORT_IMAGE_BYTES of images, and base64 adds a third. Checked before
 // the file is read, so an oversized file is refused without loading it.
-const MAX_FILE_BYTES = 600 * 1024 * 1024
+export const MAX_FILE_BYTES = 600 * 1024 * 1024
 // More exchange rates than there are currencies is not a real report.
 const MAX_EXCHANGE_RATES = 300
 /**
@@ -118,9 +118,9 @@ const MAX_EXCHANGE_RATES = 300
  */
 const DATE_RE = /^(\d{4,6})-(\d{2})-(\d{2})$/
 /** The newest backup format this build reads, which is the one it writes. */
-const BACKUP_VERSION = 1
+export const BACKUP_VERSION = 1
 
-function isPlainObject(v: unknown): v is Record<string, unknown> {
+export function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
@@ -140,7 +140,7 @@ type FileExpense = Omit<Expense, 'amount' | 'personalAmount'> & {
   personalAmount?: number | null
 }
 
-function isValidReport(v: unknown): v is FileReport {
+export function isValidReport(v: unknown): v is FileReport {
   return (
     isPlainObject(v) &&
     typeof v.id === 'string' &&
@@ -169,7 +169,7 @@ function isValidReport(v: unknown): v is FileReport {
   )
 }
 
-function isValidExpense(v: unknown): v is FileExpense {
+export function isValidExpense(v: unknown): v is FileExpense {
   return (
     isPlainObject(v) &&
     typeof v.id === 'string' &&
@@ -235,7 +235,7 @@ function isDateOrBlank(v: unknown): v is string {
 // pick below, and the newest file in src/test/fixtures/backups/ (a new file,
 // never an edit to an old one). Left out of the pick, a restore drops the
 // field without a word.
-function pickReport(r: FileReport): Report {
+export function pickReport(r: FileReport): Report {
   return {
     id: r.id,
     name: r.name,
@@ -254,7 +254,7 @@ function pickReport(r: FileReport): Report {
   }
 }
 
-function pickExpense(e: FileExpense): Expense {
+export function pickExpense(e: FileExpense): Expense {
   // An amount of null was "1e999": restored as 0, which the restore prompt
   // says, with no personal portion. There is no number to bring back.
   const amount = e.amount ?? 0
@@ -278,7 +278,7 @@ function pickExpense(e: FileExpense): Expense {
   }
 }
 
-function pickProfile(p: Profile): Profile {
+export function pickProfile(p: Profile): Profile {
   return {
     name: p.name,
     employeeId: p.employeeId,
@@ -297,7 +297,7 @@ function rejectDuplicateIds(records: { id: string }[], what: string): void {
   }
 }
 
-function isValidProfile(v: unknown): v is Profile {
+export function isValidProfile(v: unknown): v is Profile {
   return (
     isPlainObject(v) &&
     typeof v.name === 'string' &&
@@ -309,7 +309,7 @@ function isValidProfile(v: unknown): v is Profile {
   )
 }
 
-function decodeBackupImage(raw: unknown, index: number): ReceiptImage {
+export function decodeBackupImage(raw: unknown, index: number): ReceiptImage {
   if (!isPlainObject(raw) || typeof raw.id !== 'string' || !raw.id) {
     throw new Error(`Backup image #${index} is missing an id`)
   }
@@ -371,6 +371,27 @@ export interface BackupPlan {
     /** Reports whose daily meal allowance the file holds as null, restored with none. */
     clearedAllowances: number
   }
+  /** Set when the file is damaged and this plan is only what could be read: see salvage.ts. */
+  damage?: BackupDamage
+}
+
+/** What a damaged backup file lost, as far as that can be told. */
+export interface BackupDamage {
+  /** The list the file stops in, or null when it is damaged but complete. */
+  cutOffIn: 'reports' | 'expenses' | 'images' | null
+  /** Records whose start was found but which can't be read. There may be more. */
+  unreadableReports: number
+  unreadableExpenses: number
+  /** Records left out because an earlier one in the file has the same id. */
+  duplicates: number
+  /** Expenses that go into a new report, because theirs can't be read. */
+  regrouped: number
+  /** Expenses left as they are on this device, because the file has lost their photo. */
+  keptHere: number
+  /** Photos in the file that no readable expense points at. */
+  unownedImages: number
+  /** True when the file held a profile, or may have, and it can't be read. */
+  profileLost: boolean
 }
 
 /**
