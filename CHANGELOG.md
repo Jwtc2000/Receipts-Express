@@ -23,6 +23,37 @@ merge to `main` that changes app behavior gets a version bump and a tag.
   other columns keep their places.
 - Search finds an expense by what the card was charged.
 
+## [1.34.3] - 2026-12-22
+
+### Fixed
+- A photo with no readable amount, such as one taken sideways, could switch the
+  currency to yen. The currency is now filled in only together with an amount.
+
+## [1.34.2] - 2026-12-22
+
+### Fixed
+- **A replaced receipt no longer keeps the first one's details.** When the second
+  photo couldn't be read in full, the amount, date and merchant of the first
+  stayed beside it. They are now cleared. What you typed yourself stays.
+- **Undo brings back everything after a double tap on Delete.** A second tap on
+  Delete report could make Undo return the report without its photos, or not at
+  all. Delete expense, and Remove after adding many receipts, had the same
+  fault.
+- A photo with nothing readable in it says so, instead of "Details extracted".
+  One with no amount says that.
+- Going back while a photo or PDF is still being processed asks before dropping
+  it, and so does Open on the "Added to" message over an unsaved receipt.
+- Going back saves what you were typing in a menu or in a report's name.
+- Quick taps between screens no longer raise a false "your last change may not
+  have been saved" notice.
+- Going forward to a deleted expense shows its report, not an empty form.
+- Undo no longer closes a new report you are part-way through naming.
+- Escape cancels renaming a report instead of saving the new name.
+- Long report names, totals in several currencies and long Undo messages fit on
+  small screens and with large text. The Undo button used to be pushed off the
+  edge, and Scan receipt and Add many were cut off.
+- The new report form scrolls on a phone held sideways.
+
 ## [1.34.1] - 2026-12-22
 
 ### Fixed

@@ -54,6 +54,8 @@ interface ReportSummary {
 }
 
 interface Props {
+  /** Changes when an Undo puts records back, so the list is read again. */
+  dataVersion?: number
   onOpenReport: (id: string) => void
   onEditExpense: (reportId: string, expenseId: string) => void
   /** Open the camera for a receipt that files itself by date. */
@@ -91,7 +93,7 @@ function lastAllowance(summaries: ReportSummary[]): { amount: string; currency: 
   }
 }
 
-export default function ReportList({ onOpenReport, onEditExpense, onScan, onAddMany }: Props) {
+export default function ReportList({ dataVersion, onOpenReport, onEditExpense, onScan, onAddMany }: Props) {
   const [summaries, setSummaries] = useState<ReportSummary[] | null>(null)
   const [allExpenses, setAllExpenses] = useState<Expense[]>([])
   const [reportNames, setReportNames] = useState<Map<string, string>>(new Map())
@@ -167,7 +169,7 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan, onAddM
 
   useEffect(() => {
     void refresh()
-  }, [])
+  }, [dataVersion])
 
   const query = searchQuery.trim()
   const searchResults = query ? allExpenses.filter((e) => expenseMatches(e, query)) : []

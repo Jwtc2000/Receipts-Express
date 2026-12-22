@@ -227,17 +227,27 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
     }
   }
 
+  // Set once the rename is saved or cancelled: taking the focused field off
+  // the page can fire its blur, which would save again.
+  const renameEnded = useRef(false)
   const startRename = () => {
     if (!report) return
+    renameEnded.current = false
     setNameDraft(report.name)
     setRenaming(true)
   }
 
   const saveRename = async () => {
-    if (!report) return
+    if (!report || renameEnded.current) return
+    renameEnded.current = true
     const name = nameDraft.trim()
     setRenaming(false)
     await updateReport((latest) => (name && name !== latest.name ? { ...latest, name } : null))
+  }
+
+  const cancelRename = () => {
+    renameEnded.current = true
+    setRenaming(false)
   }
 
   const openMenu = async () => {
@@ -300,15 +310,25 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
     })
   }
 
+  // A second tap took a second snapshot, after the delete had started, and its
+  // Undo replaced the first one's: it put back the report without its photos,
+  // or nothing at all.
+  const deletingRef = useRef(false)
   const removeReport = async () => {
-    if (!report) return
+    if (!report || deletingRef.current) return
+    deletingRef.current = true
     // Kept in memory until the toast's Undo has gone: a question before the
     // delete is answered by habit, an Undo after it by someone who can see
     // what went.
-    const snapshot = await snapshotReport(report.id)
-    await deleteReport(report.id)
-    setMenuOpen(false)
-    onDeleted(`Deleted "${report.name}"`, () => restoreSnapshot(snapshot))
+    try {
+      const snapshot = await snapshotReport(report.id)
+      await deleteReport(report.id)
+      setMenuOpen(false)
+      onDeleted(`Deleted "${report.name}"`, () => restoreSnapshot(snapshot))
+    } catch (err) {
+      deletingRef.current = false
+      throw err
+    }
   }
 
   const saveTripSettings = async () => {
@@ -669,6 +689,9 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
               value={nameDraft}
               onChange={(e) => setNameDraft(e.target.value)}
               onBlur={() => void saveRename()}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && !e.nativeEvent.isComposing) cancelRename()
+              }}
             />
           </form>
         ) : (
