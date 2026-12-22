@@ -1,12 +1,39 @@
 import { createWorker, type Block, type Worker } from 'tesseract.js'
 import { TESSERACT_DIR } from './engineDirs'
+import {
+  closeNumbers,
+  fold,
+  hasNoDecimals,
+  isNotTotalLine,
+  isTotalLine,
+  NAMED_DATE,
+  namedDateParts,
+  readLocale,
+  wholeAmounts,
+  type ReceiptLocale,
+} from './receiptLocale'
 
 export interface ExtractedReceipt {
   merchant?: string
   date?: string
+  /**
+   * The date with its day and month the other way round, when nothing on the
+   * receipt settles which comes first: 03/11/2026 is March 11 in the US and
+   * 3 November in most other places. See asksAboutDate in receiptLocale.ts.
+   */
+  otherDate?: string
+  /** Something on the receipt says it is not from the US. */
+  isForeign?: true
+  /** Three-letter code, when the receipt settles it. A bare "$" does not. */
+  currency?: string
   /** Time of day on the receipt, 24-hour "HH:MM". */
   time?: string
   total?: number
+  /**
+   * Set when `total` did not come from a line labelled as the total: it is
+   * the amount charged to a card, or only the likeliest amount on the page.
+   */
+  totalIsGuess?: true
   rawText: string
 }
 
@@ -22,6 +49,18 @@ const ASSET_BASE = `${import.meta.env.BASE_URL}${TESSERACT_DIR}`
 
 let workerPromise: Promise<Worker> | null = null
 let progressCallback: ((pct: number) => void) | null = null
+
+function guessMark(total: number | undefined, labelled: boolean): { totalIsGuess?: true } {
+  return total !== undefined && !labelled ? { totalIsGuess: true } : {}
+}
+
+/**
+ * Load the text reader ahead of a scan. Rejects when it can't be loaded: the
+ * first scan on a device needs a connection to fetch it.
+ */
+export async function loadReader(): Promise<void> {
+  await getWorker()
+}
 
 function getWorker(): Promise<Worker> {
   if (!workerPromise) {
@@ -176,6 +215,7 @@ export async function extractReceipt(
     const used: Reading[] = []
     const firsts: Reading[] = []
     let parsed: Omit<ExtractedReceipt, 'rawText'> = {}
+    let totalLabelled = false
     for (; pageIndex < pages.length; pageIndex++) {
       const { invertDarkBands } = await import('./ocrPrep')
       const input = await invertDarkBands(pages[pageIndex])
@@ -191,15 +231,19 @@ export async function extractReceipt(
         const { totalIsLabelled: firstLabelled, ...before } = parse(firsts)
         parsed = {
           merchant: found.merchant ?? before.merchant,
-          date: found.date ?? before.date,
+          // The two orders of one date go together, from the same reading.
+          ...(found.date ? { date: found.date, otherDate: found.otherDate } : { date: before.date, otherDate: before.otherDate }),
+          currency: found.currency ?? before.currency,
+          ...(found.isForeign || before.isForeign ? { isForeign: true as const } : {}),
           time: found.time ?? before.time,
           total: found.total ?? before.total,
         }
         if (found.total === undefined) labelled = firstLabelled
       }
+      totalLabelled = labelled
       if (labelled) break
     }
-    return { ...parsed, rawText: used.map((r) => r.text).join('\n') }
+    return { ...parsed, ...guessMark(parsed.total, totalLabelled), rawText: used.map((r) => r.text).join('\n') }
   } finally {
     // Only clear the callback this call installed. When two scans overlap,
     // the second has already replaced it, and clearing it here would leave
@@ -274,9 +318,9 @@ export function receiptFromText(text: string): ExtractedReceipt | null {
   // without a usable map produces.
   const broken = visible.match(/[\u0000-\u001f\u007f-\u009f\ue000-\uf8ff\ufffd]/g)?.length ?? 0
   if (broken > 0) return null
-  const parsed = parseReceiptText(text)
+  const { totalIsLabelled, ...parsed } = parseReceipt(text)
   if (parsed.total === undefined) return null
-  return { ...parsed, rawText: text }
+  return { ...parsed, ...guessMark(parsed.total, totalIsLabelled), rawText: text }
 }
 
 // An amount: either digits grouped in threes ("1,234.56", "1.234,56") or a
@@ -369,7 +413,7 @@ function readingsOf(line: string): number[] {
  * plus tax; a total line with its point lost; the largest amount on a line
  * that is not cash, change or a tip.
  */
-function pickTotal(lines: string[]): { total?: number; totalIsLabelled: boolean } {
+function pickTotal(lines: string[], locale: ReceiptLocale): { total?: number; totalIsLabelled: boolean } {
   // Each with the index of its line, to tell a total printed after a tip
   // from the one before it.
   const totals: { value: number; at: number }[] = []
@@ -379,7 +423,11 @@ function pickTotal(lines: string[]): { total?: number; totalIsLabelled: boolean 
   let taxTotal: number | undefined
   const paid: number[] = []
   let fallbackMax = 0
-  lines.forEach((line, at) => {
+  if (hasNoDecimals(locale.currency)) return pickWholeTotal(lines)
+  lines.forEach((printed, at) => {
+    const foreignTotal = locale.foreign && isTotalLine(printed)
+    const line = locale.foreign ? closeNumbers(printed, foreignTotal) : printed
+    if (locale.foreign && !foreignTotal && !SUBTOTAL_LINE.test(line) && !TAX_LINE.test(line) && isNotTotalLine(line)) return
     const lower = line.toLowerCase()
     const amounts = amountsOf(line)
     const lineMax = amounts.length ? Math.max(...amounts) : 0
@@ -400,7 +448,7 @@ function pickTotal(lines: string[]): { total?: number; totalIsLabelled: boolean 
       }
       return
     }
-    const isTotal = TOTAL_KEYWORDS.some((k) => lower.includes(k)) || TOTAL_MISREAD.test(line)
+    const isTotal = foreignTotal || TOTAL_KEYWORDS.some((k) => lower.includes(k)) || TOTAL_MISREAD.test(line)
     if (!isTotal && TAX_LINE.test(line)) {
       const r = readingsOf(line)
       if (r.length) taxParts.push({ value: r[0], line: line.replace(/\s+/g, ' ').trim().toLowerCase() })
@@ -462,13 +510,30 @@ function pickTotal(lines: string[]): { total?: number; totalIsLabelled: boolean 
   return { total: fallbackMax > 0 ? fallbackMax : undefined, totalIsLabelled: false }
 }
 
+/**
+ * The total of a receipt in a currency with no decimals, such as the yen. The
+ * rules above restore decimal points OCR lost, which here would turn ¥1980
+ * into 19.80.
+ */
+function pickWholeTotal(lines: string[]): { total?: number; totalIsLabelled: boolean } {
+  const largest = (from: string[]) => Math.max(0, ...from.flatMap(wholeAmounts))
+  const labelled = largest(lines.filter(isTotalLine))
+  if (labelled > 0) return { total: labelled, totalIsLabelled: true }
+  // Only amounts with the currency beside them: without decimals, a phone
+  // number or a year looks like any other amount.
+  const marked = largest(
+    lines.filter((l) => !isNotTotalLine(l)).flatMap((l) => l.match(/[¥￥₩₫]\s?\d[\d.,]*|\d[\d., ]*\s?(?:Ft|円|원)/g) ?? []),
+  )
+  return { total: marked > 0 ? marked : undefined, totalIsLabelled: false }
+}
+
 // Every numeric pattern below is fenced on both sides: it may not start
 // right after a digit or a separator, and may not run on into another one.
 // Without that, a dotted phone number such as "01.23.45.67.89" was read as a
 // date from its first three groups, and a reference like "04-12-0033" as
 // 12 April 2033. The left fence is a consumed group rather than a lookbehind,
 // which older Safari cannot parse (see MONEY_SOURCE above).
-const DATE_PATTERNS: { re: RegExp; parse: (m: RegExpMatchArray) => Date | null }[] = [
+const DATE_PATTERNS: { re: RegExp; parse: (m: RegExpMatchArray, dayFirst?: boolean) => Date | null }[] = [
   {
     // 2026-07-18 or 2026/07/18
     re: /(?:^|[^\d./-])(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?![\d]|[-/.]\d)/g,
@@ -477,11 +542,12 @@ const DATE_PATTERNS: { re: RegExp; parse: (m: RegExpMatchArray) => Date | null }
   {
     // 07/18/2026, 18/07/2026, 07-18-26
     re: /(?:^|[^\d./-])(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})(?![\d]|[-/.]\d)/g,
-    parse: (m) => {
+    parse: (m, dayFirst) => {
       let year = +m[3]
       if (year < 100) year += 2000
       const a = +m[1]
       const b = +m[2]
+      if (dayFirst && b <= 12) return buildDate(year, b, a)
       // Prefer US month-first; fall back to day-first when impossible
       if (a <= 12) return buildDate(year, a, b)
       if (b <= 12) return buildDate(year, b, a)
@@ -546,7 +612,8 @@ function parseReceipt(
     .filter(Boolean)
 
   // --- Total ---
-  const { total, totalIsLabelled } = pickTotal(lines)
+  const locale = readLocale(lines)
+  const { total, totalIsLabelled } = pickTotal(lines, locale)
 
   // --- Date: the earliest one on the receipt ---
   // A hotel folio or rental invoice prints the day it was printed at the top
@@ -554,28 +621,77 @@ function parseReceipt(
   // began, and on a receipt with one date it is that date. A date more than
   // DATE_WINDOW_DAYS before the latest is more likely a misread year (2020
   // for 2026) than a real one, so it is left out.
-  const dates: Date[] = []
-  for (const raw of lines) {
-    // OCR often drops the space after a month name: "Mar14,2026".
-    const line = raw.replace(MONTH_GLUED, '$& ')
-    for (const { re, parse } of DATE_PATTERNS) {
-      for (const m of line.matchAll(re)) {
-        const d = parse(m)
-        if (d) dates.push(d)
-      }
-    }
-  }
-  let date: string | undefined
-  if (dates.length) {
-    const latest = Math.max(...dates.map((d) => d.getTime()))
-    const inWindow = dates.filter((d) => latest - d.getTime() <= DATE_WINDOW_DAYS * 86_400_000)
-    date = toIsoDate(inWindow.reduce((a, b) => (b < a ? b : a)))
-  }
+  const { date, otherDate } = pickDate(lines, locale)
 
   const merchant = pickMerchant(lines, ocrLines)
   const time = pickTime(lines)
 
-  return { merchant, date, time, total, totalIsLabelled }
+  return {
+    merchant,
+    date,
+    ...(otherDate ? { otherDate } : {}),
+    time,
+    total,
+    ...(locale.currency ? { currency: locale.currency } : {}),
+    ...(locale.foreign || locale.dayFirst ? { isForeign: true as const } : {}),
+    totalIsLabelled,
+  }
+}
+
+/** Every date on the receipt, reading 03/11 as the 3rd of November when `dayFirst`. */
+function datesIn(lines: string[], dayFirst: boolean): Date[] {
+  const dates: Date[] = []
+  for (const raw of lines) {
+    // OCR often drops the space after a month name: "Mar14,2026".
+    // Dates with the month by name first, and out of the line before the rest:
+    // "2. November 2026" would otherwise also read as "November 2026", the 1st.
+    const line = fold(raw.replace(MONTH_GLUED, '$& ')).replace(NAMED_DATE, (...m) => {
+      const { year, month, day } = namedDateParts(m)
+      const d = buildDate(year, month, day)
+      if (d) dates.push(d)
+      return d ? ' ' : m[0]
+    })
+    for (const { re, parse } of DATE_PATTERNS) {
+      for (const m of line.matchAll(re)) {
+        const d = parse(m, dayFirst)
+        if (d) dates.push(d)
+      }
+    }
+  }
+  return dates
+}
+
+function earliestOf(dates: Date[]): string | undefined {
+  if (!dates.length) return undefined
+  const latest = Math.max(...dates.map((d) => d.getTime()))
+  const inWindow = dates.filter((d) => latest - d.getTime() <= DATE_WINDOW_DAYS * 86_400_000)
+  return toIsoDate(inWindow.reduce((a, b) => (b < a ? b : a)))
+}
+
+/**
+ * The receipt's date, and the same with day and month the other way round
+ * when nothing on it settles which comes first.
+ */
+function pickDate(lines: string[], locale: ReceiptLocale): { date?: string; otherDate?: string } {
+  if (locale.us) return { date: earliestOf(datesIn(lines, false)) }
+  // Another date on the receipt that only works one way round settles it:
+  // with 28/10/2026 on it, 03/11/2026 is the 3rd of November.
+  const orders = new Set<boolean>()
+  for (const line of lines) {
+    for (const m of line.matchAll(DATE_PATTERNS[1].re)) {
+      const [a, b] = [+m[1], +m[2]]
+      if ((a > 12) !== (b > 12) && a <= 31 && b <= 31) orders.add(a > 12)
+    }
+  }
+  const settled = orders.size === 1 ? orders.has(true) : undefined
+  const dayFirst = settled ?? locale.dayFirst
+  const date = earliestOf(datesIn(lines, dayFirst))
+  if (settled !== undefined) return { date }
+  const other = earliestOf(datesIn(lines, !dayFirst))
+  // A date still to come is not read (see buildDate), so on a foreign receipt
+  // the order that gives a date is the one it was written in.
+  if (!date) return locale.foreign ? { date: other } : {}
+  return { date, otherDate: other !== date ? other : undefined }
 }
 
 // A time of day: "14:22", "2:22 PM", "02:22:10pm", "7:05 p.m.". Fenced like
@@ -641,7 +757,9 @@ const GENERIC_WORDS = new Set(
     'duplicate reprint welcome thank thanks you your our us we itinerary confirmation confirmed pickup ' +
     'delivery take out dine in to go drive up the and for of with eticket e-ticket statement check table ' +
     'server guest cashier register terminal store ticket details date time paid payment approved sequence ' +
-    'contactless chip swipe tap mastercard visa amex discover debit credit card mode issuer entry method').split(' '),
+    'contactless chip swipe tap mastercard visa amex discover debit credit card mode issuer entry method ' +
+    'facture recu reçu rechnung quittung kassenbon beleg factura simplificada recibo scontrino ricevuta ' +
+    'fattura fatura kassabon').split(' '),
 )
 // A line opening with one of these is a till or ticket field ("Check #25 Pat").
 const FIELD_START =

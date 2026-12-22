@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from 'react'
-import { exportBackup } from '../backup'
+import { backupResult, exportBackup } from '../backup'
 
 interface Props {
   children: ReactNode
@@ -32,7 +32,7 @@ export default class ErrorBoundary extends Component<Props, State> {
     this.setState({ backupNote: 'Working…' })
     try {
       const done = await exportBackup()
-      this.setState({ backupNote: done ? 'Backup file created — check it saved' : 'Backup cancelled' })
+      this.setState({ backupNote: done ? backupResult(done).text : 'Backup cancelled' })
     } catch (err) {
       this.setState({ backupNote: err instanceof Error && err.message ? err.message : 'Backup failed' })
     }

@@ -1,5 +1,5 @@
 import type { Report, Expense, ReceiptImage } from './types'
-import { listReports, listAllExpenses, listAllImages, importBackupData } from './db'
+import { listReports, listAllExpenses, importBackupData, readEverything } from './db'
 import { getProfile, saveProfile, MAX_PROJECTS, normalizeProjects, type Profile } from './profile'
 import { isTimeOfDay, todayIso } from './types'
 import { blobToDataURL } from './image'
@@ -34,8 +34,12 @@ export interface BackupFile {
 // a hostile/corrupted backup: a crafted `dataUrl` can't turn into an outbound
 // network request.
 const DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,([a-zA-Z0-9+/]+=?=?)$/
+const EMPTY_IMAGE_RE = /^data:((image\/(png|jpeg|jpg|webp|gif)|application\/octet-stream);base64,)?$/
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024 // generous ceiling for one receipt photo
-const MAX_IMAGES = 5000
+// Far above what a phone holds: the total below is reached first by any real
+// photos. It was 5,000 until 1.32.2, which a backup of small pages could pass,
+// and the app then refused to restore a file it had written itself.
+const MAX_IMAGES = 50_000
 const MAX_TOTAL_IMAGE_BYTES = 500 * 1024 * 1024
 
 // The backup is one JSON document, built and read back as a single string.
@@ -83,9 +87,9 @@ export class BackupTooLargeError extends Error {
 // Record and size ceilings. Without them a corrupt or hostile file can hold
 // millions of records, and the restore exhausts the origin's storage quota (or
 // wedges the tab building the transaction) before anything catches it. The
-// numbers are far above any real expense library — 10,000 expenses is more
-// receipts than the 5,000-image cap can even illustrate — so a genuine backup
-// never meets them. Worst case they still admit is on the order of the 500MB
+// numbers are far above any real expense library, so a genuine backup never
+// meets them: the export has no such limits of its own, so any number here is
+// one past which the app would refuse its own file. Worst case they still admit is on the order of the 500MB
 // total image ceiling above, which is the point: no single limit is the only
 // thing standing between a bad file and a full disk.
 //
@@ -93,8 +97,8 @@ export class BackupTooLargeError extends Error {
 // note of any length can be on someone's phone and in their backups, and any
 // limit here would refuse one of them. Fields the app does not know are
 // dropped (see pickReport), and the file-size ceiling bounds the rest.
-const MAX_REPORTS = 1000
-const MAX_EXPENSES = 10000
+const MAX_REPORTS = 10_000
+const MAX_EXPENSES = 100_000
 /**
  * Longest text the screens let anyone type into a field. ReportList.tsx and
  * ReportView.tsx import it; ExpenseEditor.tsx repeats it as MAX_FIELD_LENGTH
@@ -458,7 +462,13 @@ export async function validateBackup(file: File): Promise<BackupPlan> {
   rejectDuplicateIds(expenses, 'expenses')
 
   let totalImageBytes = 0
-  const decodedImages = rawImages.map((img, i) => {
+  // A page stored with no data in it was written out as an empty image until
+  // 1.32.2. There is no picture to bring back, so it counts as missing (see
+  // missingImages below) rather than refusing everything else in the file.
+  const withData = rawImages.filter(
+    (img) => !(isPlainObject(img) && typeof img.dataUrl === 'string' && EMPTY_IMAGE_RE.test(img.dataUrl)),
+  )
+  const decodedImages = withData.map((img, i) => {
     const decoded = decodeBackupImage(img, i)
     totalImageBytes += decoded.blob.size
     if (totalImageBytes > MAX_TOTAL_IMAGE_BYTES) {
@@ -554,6 +564,9 @@ export async function commitBackup(plan: BackupPlan): Promise<CommitResult> {
   }
 }
 
+/** Fired on window after a backup is made, so every reminder on screen can drop away at once. */
+export const BACKED_UP_EVENT = 'br-backed-up'
+
 const LAST_BACKUP_KEY = 'br.lastBackupAt'
 const STALE_AFTER_MS = 7 * 24 * 60 * 60 * 1000
 const BACKUP_WARNING_DISMISSED_KEY = 'br.backupWarningDismissedAt'
@@ -593,12 +606,8 @@ export function shouldShowBackupWarning(): boolean {
   return Date.now() - dismissedAt > WARNING_SNOOZE_MS
 }
 
-async function buildBackupBlob(): Promise<Blob> {
-  const [reports, allExpenses, allImages] = await Promise.all([
-    listReports(),
-    listAllExpenses(),
-    listAllImages(),
-  ])
+async function buildBackupBlob(): Promise<{ blob: Blob; unreadable: string[] }> {
+  const { reports, expenses: allExpenses, images: allImages } = await readEverything()
   // An expense whose report is gone can exist: a second tab, or the installed
   // app beside a browser tab, can save one into a report the other just
   // deleted. Nothing in the app shows it. validateBackup rejects a whole file
@@ -618,6 +627,20 @@ async function buildBackupBlob(): Promise<Blob> {
   const images = allImages.filter((img) => referenced.has(img.id))
   const totalImageBytes = images.reduce((sum, img) => sum + img.blob.size, 0)
   if (totalImageBytes > MAX_EXPORT_IMAGE_BYTES) throw new BackupTooLargeError(totalImageBytes)
+  // A photo the browser can no longer read is left out, and the person told
+  // whose it is. It used to fail the whole backup, every time, so one damaged
+  // photo kept every other receipt from being saved off the device. The
+  // expense still points at it, so a restore counts it as missing.
+  const encoded: { id: string; dataUrl: string }[] = []
+  const lost = new Set<string>()
+  for (const img of images) {
+    const dataUrl = await blobToDataURL(img.blob).catch(() => '')
+    if (DATA_URL_RE.test(dataUrl)) encoded.push({ id: img.id, dataUrl })
+    else lost.add(img.id)
+  }
+  const unreadable = expenses
+    .filter((e) => [e.imageId, ...(e.extraImageIds ?? [])].some((id) => !!id && lost.has(id)))
+    .map((e) => e.title || e.merchant || 'Untitled expense')
   // The profile is part of the backup — a restore that brought back every
   // receipt but dropped the user's name and project numbers would be a
   // restore that quietly lost data. An entirely empty profile is left out
@@ -633,31 +656,49 @@ async function buildBackupBlob(): Promise<Blob> {
     exportedAt: new Date().toISOString(),
     reports,
     expenses,
-    images: await Promise.all(
-      images.map(async (img) => ({ id: img.id, dataUrl: await blobToDataURL(img.blob) })),
-    ),
+    images: encoded,
     ...(hasProfile ? { profile } : {}),
   }
-  return new Blob([JSON.stringify(backup)], { type: 'application/json' })
+  return { blob: new Blob([JSON.stringify(backup)], { type: 'application/json' }), unreadable }
 }
 
 /**
  * Export everything to a single backup file. On mobile this opens the
  * share sheet (save to Files, Drive, Dropbox, …); elsewhere it downloads.
- * Returns true if the backup was handed off, false if the user cancelled.
+ * Returns false if the user cancelled; otherwise the backup was handed off,
+ * and `unreadable` names the expenses whose photo could not be put in it.
  */
-export async function exportBackup(): Promise<boolean> {
-  const blob = await buildBackupBlob()
+export async function exportBackup(): Promise<false | { unreadable: string[] }> {
+  const { blob, unreadable } = await buildBackupBlob()
   // The local date, as everywhere else in the app. The UTC date named an
   // evening backup west of Greenwich after tomorrow.
   const name = `fareleaf-backup-${todayIso()}.json`
   const file = new File([blob], name, { type: 'application/json' })
   const handedOff = await shareOrDownloadFile(file, 'Fareleaf backup')
-  if (handedOff) {
+  if (!handedOff) return false
+  // Not counted as a backup while a photo is missing from it, so the reminder
+  // to back up stays.
+  if (unreadable.length === 0) {
     localStorage.setItem(LAST_BACKUP_KEY, String(Date.now()))
     localStorage.removeItem(BACKUP_WARNING_DISMISSED_KEY)
+    // Optional because the backup tests run without a browser window.
+    globalThis.dispatchEvent?.(new Event(BACKED_UP_EVENT))
   }
-  return handedOff
+  return { unreadable }
+}
+
+/** What to say once a backup was handed over, and whether all of it is in there. */
+export function backupResult({ unreadable }: { unreadable: string[] }): { text: string; ok: boolean } {
+  if (unreadable.length === 0) return { text: 'Backup file created — check it saved', ok: true }
+  const shown = unreadable.slice(0, 3).map((t) => `"${t.length > 40 ? `${t.slice(0, 40)}…` : t}"`)
+  const more = unreadable.length - shown.length
+  const names = shown.join(', ') + (more > 0 ? ` and ${more} more` : '')
+  return {
+    text:
+      `Backup file created, but this browser couldn't read the receipt photo for ${names}, so it isn't in the file. ` +
+      'Everything else is. Add the photo again, then back up once more.',
+    ok: false,
+  }
 }
 
 /**
