@@ -326,6 +326,15 @@ describe('parseReceiptText', () => {
     expect(parseReceiptText(text, lines).merchant).toBe('Millbrook Corner Diner')
   })
 
+  // The "¥" a sideways photo is misread into set the currency of the amount
+  // the person then typed.
+  it('gives no currency when it found no amount', () => {
+    const { total, currency } = parseReceiptText('VSIA\n¥ VLOL\nxe] )')
+    expect(total).toBeUndefined()
+    expect(currency).toBeUndefined()
+    expect(parseReceiptText('Total ¥1,980').currency).toBe('JPY')
+  })
+
   it('parses a comma-decimal, currency-symbol total (European format)', () => {
     const text = ['Cafe Central', 'Total €19,50'].join('\n')
     expect(parseReceiptText(text).total).toBe(19.5)
