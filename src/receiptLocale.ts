@@ -13,6 +13,8 @@ export interface ReceiptLocale {
   foreign: boolean
   /** Three-letter code, when the receipt settles it. A bare "$" does not. */
   currency?: string
+  /** Its amounts have a bare "$", and nothing says whose dollars or pesos. */
+  dollarSign?: true
   /** Its dates are day first, going by its currency, words or dots. */
   dayFirst: boolean
 }
@@ -88,6 +90,12 @@ export function hasNoDecimals(currency: string | undefined): boolean {
 // Where dates are written year first, month first, or both ways.
 const NOT_DAY_FIRST = new Set(['USD', 'CAD', 'JPY', 'CNY', 'KRW', 'TWD', 'HUF', 'PHP', 'ZAR'])
 
+// Currencies written with a bare "$" at home.
+const DOLLAR_SIGN = new Set(['USD', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD', 'TWD', 'MXN', 'ARS', 'CLP', 'COP'])
+export function hasDollarSign(currency: string): boolean {
+  return DOLLAR_SIGN.has(currency)
+}
+
 /** Which currencies are marked in a piece of text, and how many times. */
 function currencyMarks(text: string, anyCode = false): Map<string, number> {
   const marks = new Map<string, number>()
@@ -110,6 +118,7 @@ function currencyMarks(text: string, anyCode = false): Map<string, number> {
   return marks
 }
 
+/** A three-letter code, or "$" when that is all the receipt says. */
 function readCurrency(lines: string[], us: boolean, words: string): string | undefined {
   const all = currencyMarks(lines.join('\n'))
   // A receipt that also prints the amount in the cardholder's own currency
@@ -131,7 +140,7 @@ function readCurrency(lines: string[], us: boolean, words: string): string | und
     if (CANADA.test(words)) return 'CAD'
     if (/\babn\b/.test(words)) return 'AUD'
     if (/\brfc\b|\bcdmx\b|\bmexico\b/.test(words) && /\biva\b/.test(words)) return 'MXN'
-    return undefined
+    return '$'
   }
   // The yen has no decimals and the yuan, with the same sign, does.
   if (best === 'JPY' && /[¥￥]\s?[\d,]+\.\d{2}(?!\d)/.test(lines.join('\n'))) return 'CNY'
@@ -144,7 +153,8 @@ export function readLocale(lines: string[]): ReceiptLocale {
     return { us: true, foreign: false, currency: readCurrency(lines, true, ''), dayFirst: false }
   }
   const words = fold(text)
-  const currency = readCurrency(lines, false, words)
+  const mark = readCurrency(lines, false, words)
+  const currency = mark === '$' ? undefined : mark
   const wordy = FOREIGN_WORDS.test(words)
   const foreign = wordy || (currency !== undefined && currency !== 'USD')
   let dayFirst = false
@@ -153,7 +163,7 @@ export function readLocale(lines: string[]): ReceiptLocale {
   // "07.11.2026" is written day first, but a US receipt may have dots too, so
   // this alone does not bring in the foreign words for a total.
   else dayFirst = !/\$|\btax\b/i.test(text) && /(?:^|[^\d.])\d{1,2}\.\d{1,2}\.\d{4}(?![\d.])/.test(text)
-  return { us: false, foreign, currency, dayFirst }
+  return { us: false, foreign, currency, ...(mark === '$' ? { dollarSign: true as const } : {}), dayFirst }
 }
 
 // ---- Lines, on a receipt that is not from the US ----
