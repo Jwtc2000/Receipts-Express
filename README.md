@@ -66,7 +66,7 @@ Every claim below is something you can verify by reading this repository, not so
 * **Dual Continuous Integration (CI).** GitHub Actions runs typecheck, tests, and a blocking security vulnerability audit (`npm audit`); a separate Jenkins pipeline runs secrets scanning (gitleaks) and static application security testing (SAST via semgrep) on its own agent infrastructure. See [ci/README.md](./ci/README.md).
 * **SHA-pinned supply chain.** Every GitHub Action is pinned to a full commit cryptographic hash (SHA) rather than a mutable tag, with Dependabot on a 7-day cooldown before it proposes an update.
 * **Branch protection on `main`**, requiring both CI systems to pass before anything merges. This is the exception to the sentence above: branch protection is a setting on the GitHub repository, not a file inside it, so nothing here demonstrates that it is switched on. You have my description of it ([ci/README.md](./ci/README.md) records the exact required checks) and the merge history, not the setting itself.
-* **[Apache-2.0](./LICENSE)** license.
+* **Public code**, under the [Apache License 2.0 with the Commons Clause](./LICENSE): free to use, including at work, but not to sell. See [License](#license).
 
 ---
 
@@ -125,9 +125,19 @@ Neither engine is part of the install-time precache. Both are excluded by `globI
 
 ---
 
+## License
+
+The code is public under the [Apache License 2.0 with the Commons Clause](./LICENSE).
+
+* **Companies and their employees may use Fareleaf for work, free of charge.** Using it to do your own expense reports, or your company's, is not selling it.
+* **You may read, change and share the code**, and run your own copy.
+* **You may not sell it.** That means charging others for a product or service whose value comes entirely or substantially from Fareleaf, such as a paid or paywalled copy, or paid hosting or support for it.
+
+This is a summary; the [LICENSE](./LICENSE) file is what applies. Because of the limit on selling, Fareleaf is not "open source" as that term is usually defined. Versions before 1.32.0 were released under the Apache License 2.0 alone and stay available on those terms. Third-party components keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
+
 ## Forks and the Fareleaf Name
 
-You are welcome to fork this project, change it, and share your version under the [Apache License 2.0](./LICENSE). The license covers the code. It does not include the Fareleaf™ name, or the use of the logo or app icon to identify your version (see section 6 of the license).
+You are welcome to fork this project, change it, and share your version under the [license](./LICENSE). The license covers the code. It does not include the Fareleaf™ name, or the use of the logo or app icon to identify your version (see section 6 of the Apache License).
 
 If you publish a fork, please:
 
@@ -197,7 +207,7 @@ By design, all receipt data — images, extracted text, and report contents — 
 The user-facing versions of these commitments are published as three standalone pages, linked from the app under Menu → About. New users acknowledge the first two once, on first launch, before using the app:
 
 * **[Privacy Policy (docs/privacy.html)](./docs/privacy.html)** — what is stored on your device, what is never collected, and the one network interaction that exists.
-* **[Terms of Use (docs/terms.html)](./docs/terms.html)** — no affiliation, Apache-2.0 licensing, as-is with no warranty, Washington governing law, and what you're responsible for.
+* **[Terms of Use (docs/terms.html)](./docs/terms.html)** — no affiliation, licensing, as-is with no warranty, Washington governing law, and what you're responsible for.
 * **[Consumer Health Data Privacy Policy (docs/consumer-health-data.html)](./docs/consumer-health-data.html)** — a separate, distinctly-linked page, because Washington's My Health My Data Act treats that link as its own requirement and a scanned pharmacy receipt is the kind of thing it contemplates.
 
 The Privacy Policy describes what this repository's code does, and says where something is outside it — GitHub's handling of the requests that serve the app is governed by GitHub's own privacy statement, not by this one. All three pages are deliberately self-contained — no external fonts, scripts, or styles — and so is the pilot deck, which used to load its fonts from Google's CDN. [`src/legalPages.test.ts`](./src/legalPages.test.ts) enforces that for all four, and also checks that the localStorage keys the policy enumerates are still the ones the app writes.

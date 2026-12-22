@@ -8,6 +8,17 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.32.0] - 2026-12-22
+
+### Changed
+- The license now adds the Commons Clause to the Apache License 2.0. Fareleaf
+  is still free, including for companies to use at work, and the code is still
+  public to read, change and share. Nobody may sell it or a paid copy of it.
+  Earlier versions stay under the Apache License 2.0 alone.
+- The app and its pages say "the code is public" instead of "open source".
+- The terms describe the new license, so the app asks you to agree to them
+  once more, and says what changed.
+
 ## [1.31.1] - 2026-12-22
 
 ### Changed
