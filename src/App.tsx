@@ -2,9 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import ReportList from './components/ReportList'
 import ReportView from './components/ReportView'
-import ExpenseEditor from './components/ExpenseEditor'
+import ExpenseEditor, { type SavedTo } from './components/ExpenseEditor'
+import ImportScreen from './components/ImportScreen'
 import UndoToast, { type Toast } from './components/UndoToast'
 import { prefersReducedMotion } from './hooks/usePresence'
+import { useBatch } from './hooks/useBatch'
+import { deleteExpense, deleteReport, listExpenses, restoreSnapshot, snapshotExpense, snapshotReport, type Snapshot } from './db'
 import { DEPTH, hashForView, parentView, sameView, viewFromHash, type View } from './navigation'
 import { confirmDiscard, hasUnsavedWork, isDiscardConfirmed } from './unsavedWork'
 
@@ -18,6 +21,7 @@ interface EntryState {
   rxIndex: number
 }
 
+const STOP_MESSAGE = 'Stop adding receipts? The ones already read stay in the app.'
 const DISCARD_MESSAGE = 'Discard this expense? Your typed details and photo will be lost.'
 
 function urlFor(view: View): string {
@@ -53,6 +57,12 @@ export default function App() {
   const [pending, setPending] = useState<{ file: File; forKey: number } | null>(null)
   const scanInput = useRef<HTMLInputElement>(null)
   const scanForKey = useRef(0)
+  // Many receipts picked together, and the report they were picked for, if any.
+  const manyInput = useRef<HTMLInputElement>(null)
+  const manyFor = useRef<string | undefined>(undefined)
+  const batch = useBatch()
+  const batchRef = useRef(batch)
+  batchRef.current = batch
 
   // Screens change through the browser's View Transitions where it has them:
   // the old screen and the new one are snapshots the browser animates, so the
@@ -129,15 +139,19 @@ export default function App() {
         window.history.replaceState({ rxIndex: nextIndex } satisfies EntryState, '', urlFor(next))
       }
       // Leaving an expense with unsaved changes asks first, as the editor's own
-      // Back button does. Staying puts this screen back on top of the history.
-      if (current.name === 'expense' && !sameView(current, next) && hasUnsavedWork() && !isDiscardConfirmed()) {
-        if (!window.confirm(DISCARD_MESSAGE)) {
+      // Back button does, and so does leaving receipts still being read.
+      // Staying puts this screen back on top of the history.
+      const leavingDraft = current.name === 'expense' && hasUnsavedWork() && !isDiscardConfirmed()
+      const leavingBatch = current.name === 'import' && !!batchRef.current.state?.running
+      if (!sameView(current, next) && (leavingDraft || leavingBatch)) {
+        if (!window.confirm(leavingBatch ? STOP_MESSAGE : DISCARD_MESSAGE)) {
           index.current = nextIndex + 1
           entries.current = [...entries.current.slice(0, index.current), current]
           window.history.pushState({ rxIndex: index.current } satisfies EntryState, '', urlFor(current))
           return
         }
-        confirmDiscard()
+        if (leavingBatch) batchRef.current.stop()
+        else confirmDiscard()
       }
       index.current = nextIndex
       show(next)
@@ -179,6 +193,10 @@ export default function App() {
     [show],
   )
 
+  /** Leave an expense: back to the list of receipts just added when it was opened from there. */
+  const leaveExpense = (target?: View) =>
+    up(entries.current[index.current - 1]?.name === 'import' ? { name: 'import' } : target)
+
   /** Swap this screen for another without a history entry of its own. */
   const replace = useCallback(
     (next: View, afterUpdate?: () => void) => {
@@ -188,6 +206,16 @@ export default function App() {
     },
     [show],
   )
+
+  /**
+   * A fresh editor. A receipt still waiting for an editor that never opened is
+   * let go: matched by its number alone, it was attached to whichever expense
+   * was opened next, in place of that expense's own photo.
+   */
+  const freshEditor = () => {
+    setPending(null)
+    setEditorKey((k) => k + 1)
+  }
 
   /**
    * Open the camera for a receipt. Called straight from a tap, because a
@@ -216,6 +244,16 @@ export default function App() {
     [notify],
   )
 
+  /** The saved expense gives way to a new one, for the next receipt. */
+  const nextReceipt = (reportId: string | undefined, savedTo: SavedTo) => {
+    const key = editorKey + 1
+    replace({ name: 'expense', reportId: reportId ? savedTo.id : undefined }, () => setEditorKey(key))
+    notify({ message: `Saved to ${savedTo.name}. Ready for the next receipt.` })
+  }
+  // A receipt taken with "Save and scan next" while the save itself failed. It
+  // waits for this expense to be saved, and then has the next editor.
+  const nextIsWaiting = pending !== null && pending.forKey === editorKey + 1
+
   const startScanFromHome = () => {
     const key = editorKey + 1
     openCamera(key)
@@ -233,8 +271,65 @@ export default function App() {
     }
   }
 
+  /** Choose many photos or files, for one report or (from home) to file by date. */
+  const openMany = (reportId?: string) => {
+    manyFor.current = reportId
+    manyInput.current?.click()
+  }
+
+  const onManyPicked = (files: File[]) => {
+    const reportId = manyFor.current
+    if (files.length === 0) return
+    if (files.length === 1) {
+      // One is reviewed before it is saved, like any other scan.
+      const key = editorKey + 1
+      setPending({ file: files[0], forKey: key })
+      setEditorKey(key)
+      go({ name: 'expense', reportId })
+      return
+    }
+    batch.start(files, reportId)
+    go({ name: 'import' })
+  }
+
+  /** Take out what a batch added, with the report made for it if that leaves it empty. */
+  const undoBatch = async (expenseIds: string[]) => {
+    const taken: Snapshot[] = []
+    for (const id of expenseIds) {
+      taken.push(await snapshotExpense(id))
+      await deleteExpense(id)
+    }
+    const made = batch.state?.madeReportId
+    if (made && (await listExpenses(made)).length === 0) {
+      taken.push(await snapshotReport(made))
+      await deleteReport(made)
+    }
+    up(batch.state?.reportId ? { name: 'report', reportId: batch.state.reportId } : { name: 'reports' })
+    notifyUndo(`Removed ${expenseIds.length} receipt${expenseIds.length === 1 ? '' : 's'}`, () =>
+      restoreSnapshot({
+        reports: taken.flatMap((s) => s.reports),
+        expenses: taken.flatMap((s) => s.expenses),
+        images: taken.flatMap((s) => s.images),
+      }),
+    )
+  }
+
   return (
     <div className="app">
+      <input
+        ref={manyInput}
+        type="file"
+        accept="image/*,application/pdf"
+        multiple
+        hidden
+        data-testid="many-input"
+        onChange={(e) => {
+          // Copied out first: clearing the field empties its list.
+          const files = Array.from(e.target.files ?? [])
+          e.target.value = ''
+          onManyPicked(files)
+        }}
+      />
       <input
         ref={scanInput}
         type="file"
@@ -252,8 +347,29 @@ export default function App() {
         <ReportList
           key={dataVersion}
           onOpenReport={(reportId) => go({ name: 'report', reportId })}
-          onEditExpense={(reportId, expenseId) => go({ name: 'expense', reportId, expenseId })}
+          onEditExpense={(reportId, expenseId) => {
+            freshEditor()
+            go({ name: 'expense', reportId, expenseId })
+          }}
           onScan={startScanFromHome}
+          onAddMany={() => openMany()}
+        />
+      )}
+      {view.name === 'import' && batch.state && (
+        <ImportScreen
+          batch={batch.state}
+          onBack={() =>
+            up(batch.state?.reportId ? { name: 'report', reportId: batch.state.reportId } : { name: 'reports' })
+          }
+          onStop={batch.stop}
+          onResume={batch.resume}
+          onOpenReport={(reportId) => up({ name: 'report', reportId })}
+          onOpenExpense={(reportId, expenseId) => {
+            batch.markSeen(expenseId)
+            freshEditor()
+            go({ name: 'expense', reportId, expenseId })
+          }}
+          onUndo={(ids) => void undoBatch(ids)}
         />
       )}
       {view.name === 'report' && (
@@ -262,11 +378,12 @@ export default function App() {
           reportId={view.reportId}
           onBack={() => up({ name: 'reports' })}
           onAddExpense={() => {
-            setEditorKey((k) => k + 1)
+            freshEditor()
             go({ name: 'expense', reportId: view.reportId })
           }}
+          onAddMany={() => openMany(view.reportId)}
           onEditExpense={(expenseId) => {
-            setEditorKey((k) => k + 1)
+            freshEditor()
             go({ name: 'expense', reportId: view.reportId, expenseId })
           }}
           onDeleted={(message, undo) => {
@@ -283,6 +400,11 @@ export default function App() {
           initialFile={pending && pending.forKey === editorKey ? pending.file : null}
           onInitialFileTaken={() => setPending(null)}
           onDone={(savedTo) => {
+            if (savedTo && nextIsWaiting) {
+              nextReceipt(view.reportId, savedTo)
+              return
+            }
+            setPending(null)
             // An expense started from the home screen goes back there, and
             // says which report it went into.
             if (!view.reportId && savedTo) {
@@ -293,18 +415,16 @@ export default function App() {
               })
               return
             }
-            up(savedTo ? { name: 'report', reportId: savedTo.id } : undefined)
+            leaveExpense(savedTo ? { name: 'report', reportId: savedTo.id } : undefined)
           }}
           // The camera opens on the tap itself, while the save runs: a browser
           // opens a picker only in answer to a tap, not after an await.
-          onScanNext={() => openCamera(editorKey + 1)}
-          onSavedScanNext={(savedTo) => {
-            const key = editorKey + 1
-            replace({ name: 'expense', reportId: view.reportId ? savedTo.id : undefined }, () => setEditorKey(key))
-            notify({ message: `Saved to ${savedTo.name}. Ready for the next receipt.` })
+          onScanNext={() => {
+            if (!nextIsWaiting) openCamera(editorKey + 1)
           }}
+          onSavedScanNext={(savedTo) => nextReceipt(view.reportId, savedTo)}
           onDeleted={(reportId, message, undo) => {
-            up({ name: 'report', reportId })
+            leaveExpense({ name: 'report', reportId })
             notifyUndo(message, undo)
           }}
         />

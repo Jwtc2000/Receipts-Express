@@ -123,6 +123,77 @@ describe('An address that names the wrong report', () => {
   })
 })
 
+describe('Adding many receipts', () => {
+  const pick = (files: File[]) => fireEvent.change(screen.getByTestId('many-input'), { target: { files } })
+  const photo = (name: string) => new File([name], name, { type: 'image/jpeg' })
+
+  it('opens one file in the editor, to be reviewed like any other scan', async () => {
+    await renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Add many' }))
+    pick([photo('a.jpg')])
+    expect(await screen.findByRole('heading', { name: 'New Expense' })).toBeInTheDocument()
+  })
+
+  it('shows the list for several, asks before Back stops it, and stays when told to', async () => {
+    vi.doMock('./ocr', () => ({ loadReader: () => new Promise(() => {}), extractReceipt: vi.fn(), receiptFromText: vi.fn() }))
+    await renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Add many' }))
+    pick([photo('a.jpg'), photo('b.jpg')])
+    expect(await screen.findByText('Reading receipt 1 of 2…')).toBeInTheDocument()
+
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await browserBack()
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/^Stop adding receipts/))
+    expect(screen.getByText('Reading receipt 1 of 2…')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(await screen.findByRole('button', { name: 'Try again (2 receipts)' })).toBeInTheDocument()
+    await browserBack()
+    expect(await screen.findByRole('button', { name: /scan receipt/i })).toBeInTheDocument()
+    expect(confirm).toHaveBeenCalledTimes(1)
+    vi.doUnmock('./ocr')
+  })
+})
+
+describe('A receipt taken while the save before it failed', () => {
+  // "Save and scan next" opens the camera as it saves. When the save failed,
+  // the new photo was held, and attached to whichever expense was opened next.
+  async function failThenTakePhoto() {
+    URL.createObjectURL = vi.fn(() => 'blob:photo')
+    URL.revokeObjectURL = vi.fn()
+    const image = await import('./image')
+    const compress = vi.spyOn(image, 'compressImage').mockImplementation(async (file) => file)
+    const db = await renderApp()
+    fireEvent.click(await screen.findByText(SAMPLE_REPORT.name))
+    fireEvent.click(await screen.findByRole('button', { name: /add expense/i }))
+    fireEvent.change(await screen.findByLabelText('Amount'), { target: { value: '12' } })
+    fireEvent.change(screen.getByLabelText('Merchant'), { target: { value: 'First Cafe' } })
+    vi.spyOn(db, 'saveExpenseWithImage').mockRejectedValueOnce(new DOMException('', 'QuotaExceededError'))
+    fireEvent.click(screen.getByRole('button', { name: /save and scan next/i }))
+    await screen.findByText(/storage is full/)
+    const photo = new File(['next'], 'next.jpg', { type: 'image/jpeg' })
+    fireEvent.change(screen.getByTestId('scan-input'), { target: { files: [photo] } })
+    return { db, compress }
+  }
+
+  it('is not attached to another expense opened afterwards', async () => {
+    const { compress } = await failThenTakePhoto()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await browserBack()
+    fireEvent.click(await screen.findByText('Travel adapter'))
+    await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Travel adapter'))
+    expect(compress).not.toHaveBeenCalled()
+  })
+
+  it('opens in the next editor once the first expense is saved', async () => {
+    const { db, compress } = await failThenTakePhoto()
+    fireEvent.click(screen.getByRole('button', { name: /^save expense$/i }))
+    await waitFor(() => expect(compress).toHaveBeenCalledOnce())
+    expect((await db.listAllExpenses()).some((e) => e.merchant === 'First Cafe')).toBe(true)
+    expect(screen.getByLabelText('Merchant')).toHaveValue('')
+  })
+})
+
 describe('Undo after a delete', () => {
   it('puts a deleted expense back on the report screen', async () => {
     await renderApp()

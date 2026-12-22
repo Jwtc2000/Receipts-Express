@@ -286,6 +286,19 @@ describe('exportReportPdf', () => {
     expect(await countPdfPages(file)).toBe(2)
   })
 
+  // One photo the browser had lost used to fail the export of every report it was in.
+  it('gives a receipt whose photo cannot be read a page that says so', async () => {
+    const { getImage } = await import('./db')
+    const { blobToDataURL } = await import('./image')
+    ;(getImage as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ id: 'img1', blob: new Blob(['x']) })
+    ;(blobToDataURL as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('NotReadableError'))
+    const { exportReportPdf } = await import('./pdf')
+    const { shareOrDownloadFile } = await import('./share')
+    await exportReportPdf(makeReport(), [makeExpense({ imageId: 'img1' })])
+    const [file] = vi.mocked(shareOrDownloadFile).mock.lastCall!
+    expect(await pdfText(file)).toContain('photo could not be read')
+  })
+
   it('gives a multi-page receipt one PDF page per source page (the untested v1.10.0 mapping loop)', async () => {
     const { getImage } = await import('./db')
     const { blobToDataURL, imageDimensions } = await import('./image')
