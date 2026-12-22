@@ -134,7 +134,11 @@ If you publish a fork, please:
 * **Give it its own name, logo, and icon**, so nobody mistakes your version for this one. That includes the former name, Receipts Express.
 * **Don't suggest that this project made or endorses it.**
 
+This is about what people see: the app's name, logo, and icon, and what you call it in a listing or release. The repository name GitHub gives a fork, and identifiers inside the code such as `receipts-express`, are fine.
+
 You can still say truthfully where it came from, for example "based on Fareleaf", and you should keep the copyright and license notices the license asks for. This section adds no conditions to the license. The [Terms of Use](./docs/terms.html), section 18, say the same.
+
+Fareleaf and the Fareleaf logo are trademarks of Jordan Campbell.
 
 ---
 
