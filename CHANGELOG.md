@@ -14,6 +14,11 @@ merge to `main` that changes app behavior gets a version bump and a tag.
 - **Back closes what is open first.** With a menu, the export choices or a
   full-size receipt open, Back closes that and stays on the screen. It used to
   leave the screen, and on the home screen it left the app.
+## [1.34.3] - 2026-12-22
+
+### Fixed
+- A photo with no readable amount, such as one taken sideways, could switch the
+  currency to yen. The currency is now filled in only together with an amount.
 
 ## [1.34.2] - 2026-12-22
 

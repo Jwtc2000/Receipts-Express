@@ -632,7 +632,9 @@ function parseReceipt(
     ...(otherDate ? { otherDate } : {}),
     time,
     total,
-    ...(locale.currency ? { currency: locale.currency } : {}),
+    // Not without an amount. The scraps read off a sideways photo can hold a
+    // "¥", and the amount typed in by hand was then saved as yen.
+    ...(locale.currency && total !== undefined ? { currency: locale.currency } : {}),
     ...(locale.foreign || locale.dayFirst ? { isForeign: true as const } : {}),
     totalIsLabelled,
   }
