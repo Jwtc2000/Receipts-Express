@@ -1,5 +1,5 @@
 import type { Expense, ReceiptImage, Report } from './types'
-import { compareIsoDates, daysBetween, formatShortDate, isCurrencyCode, isEntryDate, newId, todayIso } from './types'
+import { compareIsoDates, currencyOf, daysBetween, formatShortDate, isCurrencyCode, isEntryDate, newId, todayIso } from './types'
 import { getImage, imageSizes, isPrivateWindowError, PRIVATE_WINDOW_MESSAGE, listAllExpenses, listReports, saveBatch } from './db'
 import { fileTogether, makeReportFor, NEW_REPORT, NEW_REPORT_PREFIX, newReportName, SLACK_DAYS } from './filing'
 import {
@@ -203,7 +203,7 @@ export async function runBatch(
         personalAmount: 0,
       }
       try {
-        const madeReportId = await place(state, expense, images)
+        const madeReportId = await place(state, expense, images, found.dollarSign)
         state = { ...state, madeReportId }
       } catch (err) {
         if ((err as DOMException)?.name === 'QuotaExceededError') {
@@ -251,7 +251,7 @@ export async function runBatch(
  * the person may have changed a report in another tab. Returns the id of the
  * report made for the batch, if there is one.
  */
-async function place(state: BatchState, added: Expense, images: ReceiptImage[]): Promise<string | undefined> {
+async function place(state: BatchState, added: Expense, images: ReceiptImage[], dollarSign?: boolean): Promise<string | undefined> {
   const [allReports, allExpenses] = await Promise.all([listReports(), listAllExpenses()])
   // One the person has opened stays where they left it.
   const batchIds = new Set(state.items.filter((it) => it.status === 'added' && !it.seen).map((it) => it.expenseId))
@@ -294,7 +294,7 @@ async function place(state: BatchState, added: Expense, images: ReceiptImage[]):
     if (expense === added) {
       // Not every receipt says its currency; a trip's receipts are most
       // often in the one its others are in.
-      const currency = currencyUsedIn([...others, ...changed, ...mine.slice(0, i)], reportId)
+      const currency = currencyUsedIn([...others, ...changed, ...mine.slice(0, i)], reportId, dollarSign)
       next.currency ||= currency && isCurrencyCode(currency) ? currency : 'USD'
       next.category = categoryUsedAt(allExpenses, next.merchant) ?? 'Other'
     }
@@ -378,7 +378,9 @@ export function itemDoubts(item: BatchItem, expense: Expense, report: Report | u
   if (!expense.merchant && expense.title === 'Receipt') doubts.push('No merchant')
   if (item.seen) return doubts
   if (item.totalIsGuess && expense.amount) doubts.push('Check the amount')
-  if (item.isForeign && item.noCurrency) doubts.push('Check the currency')
+  // With none on the receipt, it was given the one its report's others are in.
+  // That made a US receipt with no "$" on it pounds, in the middle of a trip.
+  if (item.noCurrency && (item.isForeign || currencyOf(expense.currency) !== 'USD')) doubts.push('Check the currency')
   // Naming the other date says more than that the two may be swapped.
   if (item.otherDate && expense.date === item.readDate && asksAboutDate(item, expense.currency)) {
     doubts.push(`Or ${formatShortDate(item.otherDate)}?`)
