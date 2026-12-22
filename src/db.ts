@@ -148,6 +148,31 @@ export async function saveExpenseWithImage(
   await tx.done
 }
 
+/** What one step of adding many receipts writes (see batch.ts). */
+export interface BatchWrite {
+  /** The report made for the batch, new or renamed. */
+  report?: Report
+  /** The report made for the batch, when nothing ended up in it. */
+  dropReportId?: string
+  expenses: Expense[]
+  images: ReceiptImage[]
+}
+
+/**
+ * Write a receipt, its pages and any refiling it caused in one transaction, so
+ * a page closed or a full disk part-way leaves no expense without its report
+ * and no picture without its expense.
+ */
+export async function saveBatch({ report, dropReportId, expenses, images }: BatchWrite): Promise<void> {
+  const db = await getDB()
+  const tx = db.transaction(['reports', 'expenses', 'images'], 'readwrite')
+  for (const image of images) quiet(tx.objectStore('images').put(image))
+  if (report) quiet(tx.objectStore('reports').put(report))
+  for (const expense of expenses) quiet(tx.objectStore('expenses').put(expense))
+  if (dropReportId) quiet(tx.objectStore('reports').delete(dropReportId))
+  await tx.done
+}
+
 export async function saveExpenses(expenses: Expense[]): Promise<void> {
   const db = await getDB()
   const tx = db.transaction('expenses', 'readwrite')
@@ -181,6 +206,21 @@ export async function listAllExpenses(): Promise<Expense[]> {
 export async function listAllImages(): Promise<ReceiptImage[]> {
   const db = await getDB()
   return db.getAll('images')
+}
+
+/**
+ * The size of every stored receipt page, by id. One record at a time, so a
+ * library of hundreds of photos is never held in memory together.
+ */
+export async function imageSizes(): Promise<Map<string, number>> {
+  const db = await getDB()
+  const sizes = new Map<string, number>()
+  let cursor = await db.transaction('images').store.openCursor()
+  while (cursor) {
+    sizes.set(cursor.value.id, cursor.value.blob.size)
+    cursor = await cursor.continue()
+  }
+  return sizes
 }
 
 export async function saveImage(image: ReceiptImage): Promise<void> {

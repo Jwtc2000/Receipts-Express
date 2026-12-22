@@ -17,9 +17,14 @@ export type View =
    * editor picks its report from the receipt's date.
    */
   | { name: 'expense'; reportId?: string; expenseId?: string }
+  /**
+   * Many receipts being added together. What it shows lives in memory, so
+   * after a reload its address opens the report list instead.
+   */
+  | { name: 'import' }
 
 /** How deep each screen sits, so a move reads as going in or coming back out. */
-export const DEPTH: Record<View['name'], number> = { reports: 0, report: 1, expense: 2 }
+export const DEPTH: Record<View['name'], number> = { reports: 0, report: 1, import: 1, expense: 2 }
 
 const ID = '([A-Za-z0-9_-]+)'
 const ROUTES: [RegExp, (m: RegExpExecArray) => View][] = [
@@ -44,6 +49,8 @@ export function hashForView(view: View): string {
       return '#/'
     case 'report':
       return `#/report/${view.reportId}`
+    case 'import':
+      return '#/add'
     case 'expense':
       if (!view.reportId) return '#/new'
       return view.expenseId ? `#/report/${view.reportId}/expense/${view.expenseId}` : `#/report/${view.reportId}/new`

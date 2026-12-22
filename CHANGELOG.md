@@ -8,6 +8,23 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.33.0] - 2026-12-22
+
+### Added
+- **Add many receipts at once.** Tap **Add many** on the home screen and choose
+  a week of photos or PDFs together. Each is read on the device, one after
+  another, and filed by its date: into the open report whose trip covers it, or
+  all together into one new report. In a report, **Add many** puts them all in
+  that report.
+- A list at the end says what to check: receipts with no date, amount or
+  merchant, an amount that wasn't on a line marked as the total, a date outside
+  the trip or far from the others (and whether its day and month look swapped),
+  and possible duplicates. All of them can be
+  taken out again in one tap.
+- A file that can't be opened is named and the rest carry on. A picture that is
+  already in the app is skipped. Each receipt is saved as soon as it is read, so
+  stopping part-way, or a closed app, keeps the ones already done.
+
 ## [1.32.0] - 2026-12-22
 
 ### Changed
