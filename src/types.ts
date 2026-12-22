@@ -174,31 +174,30 @@ export interface UsdTotal {
  * this app makes no network calls beyond loading itself. A currency with no
  * rate set is excluded from the total and reported in `missingRates` rather
  * than silently treated as 1:1 with USD.
+ *
+ * Each expense is rounded to the cent before it is added, because the PDF
+ * prints each one: someone adding up its "In USD" column gets this total.
  */
 export function usdTotal(
   expenses: { amount: number; currency: string }[],
   exchangeRates: Record<string, number> | undefined,
 ): UsdTotal {
-  const totals = new Map<string, number>()
+  let total = 0
+  const missingRates = new Set<string>()
   for (const e of expenses) {
     const currency = currencyOf(e.currency)
-    totals.set(currency, (totals.get(currency) ?? 0) + e.amount)
-  }
-  let total = 0
-  const missingRates: string[] = []
-  for (const [currency, amount] of totals) {
     if (currency === 'USD') {
-      total += amount
+      total += e.amount
       continue
     }
     const rate = exchangeRates?.[currency]
     if (rate === undefined || !Number.isFinite(rate) || rate <= 0) {
-      missingRates.push(currency)
+      missingRates.add(currency)
       continue
     }
-    total += withoutNoise(withoutNoise(amount) * rate)
+    total += roundMoney(withoutNoise(e.amount * rate), 2)
   }
-  return { total, missingRates: missingRates.sort() }
+  return { total, missingRates: [...missingRates].sort() }
 }
 
 export function newId(): string {

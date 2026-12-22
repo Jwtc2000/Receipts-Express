@@ -36,6 +36,15 @@ describe('rounding', () => {
     ).toMatchObject({ spentUsd: '$67.65', personal: '$3.00', business: '$64.65' })
   })
 
+  it('totals in US dollars what the rows add up to', () => {
+    // 10.03 x 1.05 = 10.5315 a row.
+    const rates = { exchangeRates: { EUR: 1.05 } }
+    const rows = [1, 2, 3, 4].map(() => expense({ amount: 10.03, currency: 'EUR' }))
+    expect(rows.map((e) => expenseUsd(e, rates))).toEqual(['$10.53', '$10.53', '$10.53', '$10.53'])
+    // 4 x 10.53. Converted in one go, 40.12 x 1.05 = 42.126 was $42.13.
+    expect(reportTotals(rates, rows)).toMatchObject({ spentUsd: '$42.12', business: '$42.12' })
+  })
+
   it('never prints a negative zero', () => {
     expect(formatTotal([{ amount: -0.1, currency: 'USD' }, { amount: -0.2, currency: 'USD' }, { amount: 0.3, currency: 'USD' }])).toBe('$0.00')
     expect(formatMoney(-0.001, 'USD')).toBe('$0.00')

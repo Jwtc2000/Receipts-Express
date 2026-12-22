@@ -29,6 +29,11 @@ merge to `main` that changes app behavior gets a version bump and a tag.
 - A personal part of a refund comes off what the employee owes.
 
 ### Changed
+- **The total in US dollars is the sum of the rows above it.** Each converted
+  expense is rounded to the cent and then added, so adding up the PDF's "In USD"
+  column gives the printed total. Until now the total was converted in one go
+  and could differ by a cent or a few. **A report in more than one currency that
+  you already have can move by that much**, on screen and in the PDF.
 - An amount finer than its currency goes, such as $10.005, is refused when it is
   typed. Two of them showed as $10.01 each and $20.01 together. One already
   saved stays as it is.
