@@ -193,3 +193,41 @@ describe('nextPosition', () => {
     expect(await db.nextPosition('report-1')).toBe(6)
   })
 })
+
+// Safari erases a stored photo's file with its record, so an Undo that kept
+// only the reference failed, or brought a report back with nothing in it. The
+// fake database keeps the file, so what is checked here is that the bytes are
+// read before the delete.
+describe('the copy kept for Undo', () => {
+  it('holds the bytes of every page, not a reference to the stored file', async () => {
+    const db = await import('./db')
+    await db.saveReport({ id: 'report-1', name: 'Trip', createdAt: 1 })
+    await db.saveImage({ id: 'p1', blob: new Blob(['one'], { type: 'image/jpeg' }) })
+    await db.saveImage({ id: 'p2', blob: new Blob(['two'], { type: 'image/jpeg' }) })
+    await db.saveExpense(makeExpense({ imageId: 'p1', extraImageIds: ['p2'] }))
+    const read = vi.spyOn(Blob.prototype, 'arrayBuffer')
+
+    const snapshot = await db.snapshotReport('report-1')
+    expect(read).toHaveBeenCalledTimes(2)
+    read.mockRestore()
+
+    await db.deleteReport('report-1')
+    await db.restoreSnapshot(snapshot)
+    expect(await db.listExpenses('report-1')).toHaveLength(1)
+    const back = await db.getImage('p2')
+    expect(back!.blob.type).toBe('image/jpeg')
+    expect(await back!.blob.text()).toBe('two')
+  })
+
+  it('still brings the rest back when one page can no longer be read', async () => {
+    const db = await import('./db')
+    await db.saveImage({ id: 'p1', blob: new Blob(['one']) })
+    await db.saveImage({ id: 'p2', blob: new Blob(['two']) })
+    await db.saveExpense(makeExpense({ imageId: 'p1', extraImageIds: ['p2'] }))
+    const read = vi.spyOn(Blob.prototype, 'arrayBuffer').mockRejectedValueOnce(new Error('NotReadableError'))
+    const snapshot = await db.snapshotExpense('expense-1')
+    read.mockRestore()
+    expect(snapshot.expenses).toHaveLength(1)
+    expect(snapshot.images.map((i) => i.id)).toEqual(['p2'])
+  })
+})

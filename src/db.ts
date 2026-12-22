@@ -247,10 +247,29 @@ export interface Snapshot {
   images: ReceiptImage[]
 }
 
+/**
+ * The same picture held in memory. A stored photo is a reference to a file the
+ * browser keeps, and Safari erases that file when the record is deleted: a
+ * copy kept for Undo without its bytes could not be put back.
+ */
+export async function inMemory(blob: Blob): Promise<Blob> {
+  return new Blob([await blob.arrayBuffer()], { type: blob.type })
+}
+
 async function imagesOf(expenses: Expense[]): Promise<ReceiptImage[]> {
   const db = await getDB()
-  const found = await Promise.all(expenses.flatMap(expenseImageIds).map((id) => db.get('images', id)))
-  return found.filter((img): img is ReceiptImage => !!img)
+  const kept: ReceiptImage[] = []
+  for (const id of expenses.flatMap(expenseImageIds)) {
+    const img = await db.get('images', id)
+    if (!img) continue
+    try {
+      kept.push({ id, blob: await inMemory(img.blob) })
+    } catch {
+      // Already unreadable: there is no picture to put back, and it must not
+      // stop the rest from coming back.
+    }
+  }
+  return kept
 }
 
 /** A report with its expenses and receipt pages, as a delete would remove them. */
