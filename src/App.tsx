@@ -13,7 +13,7 @@ import { confirmDiscard, hasUnsavedWork, isDiscardConfirmed } from './unsavedWor
 
 export type { View } from './navigation'
 
-type StartViewTransition = (update: () => void) => { finished: Promise<void> }
+type StartViewTransition = (update: () => void) => { finished: Promise<void>; ready?: Promise<void> }
 let latestTransition: { finished: Promise<void> } | null = null
 
 /** What the app keeps in each history entry it makes: its place in the app's own stack. */
@@ -85,6 +85,10 @@ export default function App() {
     root.dataset.nav = DEPTH[next.name] < DEPTH[previous.name] ? 'back' : 'forward'
     const transition = start.call(document, () => flushSync(apply))
     latestTransition = transition
+    // Skipping a slide rejects its `ready`. The screen still changes, so it is
+    // not an error; unhandled, it raised the "your last change may not have
+    // been saved" notice after two quick taps.
+    transition.ready?.catch(() => {})
     // A second tap before the first slide ends skips the first; only the
     // latest one may clear the direction it set.
     void transition.finished.finally(() => {
@@ -116,6 +120,23 @@ export default function App() {
     })
   }, [])
 
+  /**
+   * Whether the screen showing may be left. An expense with unsaved changes
+   * asks first, as the editor's own Back button does, and so does leaving
+   * receipts still being read.
+   */
+  const mayLeave = useCallback(() => {
+    if (viewRef.current.name === 'import' && batchRef.current.state?.running) {
+      if (!window.confirm(STOP_MESSAGE)) return false
+      batchRef.current.stop()
+      return true
+    }
+    if (viewRef.current.name !== 'expense' || !hasUnsavedWork() || isDiscardConfirmed()) return true
+    if (!window.confirm(DISCARD_MESSAGE)) return false
+    confirmDiscard()
+    return true
+  }, [])
+
   // Back and Forward, from the browser or the system.
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
@@ -138,31 +159,30 @@ export default function App() {
         entries.current = [...entries.current.slice(0, nextIndex), next]
         window.history.replaceState({ rxIndex: nextIndex } satisfies EntryState, '', urlFor(next))
       }
-      // Leaving an expense with unsaved changes asks first, as the editor's own
-      // Back button does, and so does leaving receipts still being read.
       // Staying puts this screen back on top of the history.
-      const leavingDraft = current.name === 'expense' && hasUnsavedWork() && !isDiscardConfirmed()
-      const leavingBatch = current.name === 'import' && !!batchRef.current.state?.running
-      if (!sameView(current, next) && (leavingDraft || leavingBatch)) {
-        if (!window.confirm(leavingBatch ? STOP_MESSAGE : DISCARD_MESSAGE)) {
-          index.current = nextIndex + 1
-          entries.current = [...entries.current.slice(0, index.current), current]
-          window.history.pushState({ rxIndex: index.current } satisfies EntryState, '', urlFor(current))
-          return
-        }
-        if (leavingBatch) batchRef.current.stop()
-        else confirmDiscard()
+      if (!sameView(current, next) && !mayLeave()) {
+        index.current = nextIndex + 1
+        entries.current = [...entries.current.slice(0, index.current), current]
+        window.history.pushState({ rxIndex: index.current } satisfies EntryState, '', urlFor(current))
+        return
       }
+      // Menu fields and the report's name save when they lose focus, and
+      // removing a field from the page does not count as that: what was typed
+      // was dropped. Leave the field first, as a tap on the app's Back does.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       index.current = nextIndex
       show(next)
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
-  }, [show])
+  }, [show, mayLeave])
 
   /** Open a screen one level in, as a new history entry. */
   const go = useCallback(
     (next: View) => {
+      // A second tap before the first has changed the screen: one entry, or
+      // Back would seem to do nothing the first time.
+      if (sameView(viewRef.current, next)) return
       index.current += 1
       entries.current = [...entries.current.slice(0, index.current), next]
       window.history.pushState({ rxIndex: index.current } satisfies EntryState, '', urlFor(next))
@@ -254,6 +274,14 @@ export default function App() {
   // waits for this expense to be saved, and then has the next editor.
   const nextIsWaiting = pending !== null && pending.forKey === editorKey + 1
 
+  /** The toast's Open: it can still be showing over the next receipt. */
+  const openReport = (reportId: string) => {
+    if (!mayLeave()) return
+    const report: View = { name: 'report', reportId }
+    if (viewRef.current.name === 'expense') replace(report)
+    else go(report)
+  }
+
   const startScanFromHome = () => {
     const key = editorKey + 1
     openCamera(key)
@@ -293,25 +321,36 @@ export default function App() {
   }
 
   /** Take out what a batch added, with the report made for it if that leaves it empty. */
+  // The receipts being taken out, or just taken out. A second tap found them
+  // gone, and its empty Undo replaced the first one's.
+  const removing = useRef<string[]>([])
   const undoBatch = async (expenseIds: string[]) => {
+    if (expenseIds.some((id) => removing.current.includes(id))) return
+    removing.current = expenseIds
     const taken: Snapshot[] = []
-    for (const id of expenseIds) {
-      taken.push(await snapshotExpense(id))
-      await deleteExpense(id)
-    }
-    const made = batch.state?.madeReportId
-    if (made && (await listExpenses(made)).length === 0) {
-      taken.push(await snapshotReport(made))
-      await deleteReport(made)
+    try {
+      for (const id of expenseIds) {
+        taken.push(await snapshotExpense(id))
+        await deleteExpense(id)
+      }
+      const made = batch.state?.madeReportId
+      if (made && (await listExpenses(made)).length === 0) {
+        taken.push(await snapshotReport(made))
+        await deleteReport(made)
+      }
+    } catch (err) {
+      removing.current = []
+      throw err
     }
     up(batch.state?.reportId ? { name: 'report', reportId: batch.state.reportId } : { name: 'reports' })
-    notifyUndo(`Removed ${expenseIds.length} receipt${expenseIds.length === 1 ? '' : 's'}`, () =>
-      restoreSnapshot({
+    notifyUndo(`Removed ${expenseIds.length} receipt${expenseIds.length === 1 ? '' : 's'}`, async () => {
+      await restoreSnapshot({
         reports: taken.flatMap((s) => s.reports),
         expenses: taken.flatMap((s) => s.expenses),
         images: taken.flatMap((s) => s.images),
-      }),
-    )
+      })
+      removing.current = []
+    })
   }
 
   return (
@@ -345,7 +384,7 @@ export default function App() {
       />
       {view.name === 'reports' && (
         <ReportList
-          key={dataVersion}
+          dataVersion={dataVersion}
           onOpenReport={(reportId) => go({ name: 'report', reportId })}
           onEditExpense={(reportId, expenseId) => {
             freshEditor()
@@ -411,7 +450,7 @@ export default function App() {
               up({ name: 'reports' })
               notify({
                 message: `Added to ${savedTo.name}`,
-                action: { label: 'Open', run: async () => go({ name: 'report', reportId: savedTo.id }) },
+                action: { label: 'Open', run: () => openReport(savedTo.id) },
               })
               return
             }

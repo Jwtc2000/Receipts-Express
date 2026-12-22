@@ -133,7 +133,7 @@ export default function ExpenseEditor({
   const [extraImageBlobs, setExtraImageBlobs] = useState<Blob[]>([])
   const [extraImageUrls, setExtraImageUrls] = useState<string[]>([])
   const [imageChanged, setImageChanged] = useState(false)
-  const [scanState, setScanState] = useState<'idle' | 'scanning' | 'done' | 'failed'>('idle')
+  const [scanState, setScanState] = useState<'idle' | 'scanning' | 'done' | 'no-amount' | 'failed'>('idle')
   const [scanPct, setScanPct] = useState(0)
   // Whether the last details came from the PDF's own text rather than OCR.
   const [readFromText, setReadFromText] = useState(false)
@@ -176,6 +176,9 @@ export default function ExpenseEditor({
   // a replacement receipt may replace that title; it may never replace one
   // the user typed.
   const autoTitleRef = useRef<string | null>(null)
+  // What a scan filled in, by field. It belongs to the receipt it was read
+  // from: see clearScanned.
+  const scannedRef = useRef<Partial<Draft>>({})
   // Fields the user has typed in during this editing session. A scan takes
   // 10-20 seconds and the fields stay usable while it runs, so its result
   // can arrive after the user has already entered the amount by hand. OCR
@@ -198,7 +201,13 @@ export default function ExpenseEditor({
     if (!expenseId) return
     void (async () => {
       const expense = await getExpense(expenseId)
-      if (!expense) return
+      if (!expense) {
+        // Deleted since this address was made (Forward after a delete). An
+        // empty form headed "Edit Expense" looked like the expense had been
+        // wiped.
+        onDone()
+        return
+      }
       setExisting(expense)
       // An address can name the wrong report for this expense; saving it
       // must not quietly move it there.
@@ -335,8 +344,10 @@ export default function ExpenseEditor({
   const dirtyRef = useRef(dirty)
   useEffect(() => {
     dirtyRef.current = dirty
-    setHasUnsavedWork(dirty)
-  }, [dirty])
+    // A file still being processed counts: it is not in the draft yet, and
+    // leaving would drop it without a word.
+    setHasUnsavedWork(dirty || picking)
+  }, [dirty, picking])
   useEffect(() => {
     return () => setHasUnsavedWork(false)
   }, [])
@@ -374,6 +385,35 @@ export default function ExpenseEditor({
     setDraft((d) => ({ ...d, ...patch, ...(remembered ? { category: remembered } : {}) }))
   }
 
+  /**
+   * Take back what an earlier scan filled in, when its receipt is replaced or
+   * removed. A second receipt whose total could not be read used to keep the
+   * first one's amount, date and merchant beside the new photo. Anything the
+   * person typed or changed stays.
+   */
+  const clearScanned = () => {
+    const scanned = scannedRef.current
+    scannedRef.current = {}
+    const keys = (Object.keys(scanned) as (keyof Draft)[]).filter((key) => !typedRef.current.has(key))
+    if (keys.length === 0) return
+    // On a saved expense a scan only ever fills a field that was empty.
+    const blank: Draft = expenseId
+      ? { ...emptyDraft, category: '' }
+      : {
+          ...emptyDraft,
+          date: todayIso(),
+          currency: currencyUsedIn(allExpensesRef.current, reportChoiceRef.current) ?? emptyDraft.currency,
+        }
+    setDraft((d) => {
+      const next = { ...d }
+      for (const key of keys) if (d[key] === scanned[key]) next[key] = blank[key]
+      return next
+    })
+    if (keys.includes('date') && !givenReportId && !reportTouchedRef.current) {
+      setReportChoice(pickReportFor(reportsRef.current, allExpensesRef.current, blank.date))
+    }
+  }
+
   const onImagePicked = async (file: File | undefined) => {
     if (!file) return
     setCaptureError(null)
@@ -405,6 +445,7 @@ export default function ExpenseEditor({
     }
     if (gen !== pickGenRef.current) return
     const [firstPage, ...restPages] = captured.pages
+    clearScanned()
     setDirty(true)
     noteEdit()
     setImageBlob(firstPage)
@@ -458,29 +499,32 @@ export default function ExpenseEditor({
         !typed.has('title') &&
         !!extracted.merchant &&
         (currentTitle === '' || currentTitle === autoTitleRef.current)
-      setDraft((d) => ({
-        ...d,
-        merchant: extracted.merchant && mayFill('merchant', d.merchant) ? extracted.merchant : d.merchant,
-        title: fillTitle && extracted.merchant ? extracted.merchant : d.title,
-        amount:
-          extracted.total !== undefined && mayFill('amount', d.amount)
-            ? extracted.total.toFixed(moneyDecimals(fillCurrency && currency ? currency : d.currency))
-            : d.amount,
-        currency: fillCurrency && currency ? currency : d.currency,
-        date: extracted.date && mayFill('date', d.date) ? extracted.date : d.date,
-        time: extracted.time && mayFill('time', d.time) ? extracted.time : d.time,
-        category:
-          extracted.merchant && !typed.has('category') && !expenseId
-            ? (rememberedCategory(extracted.merchant) ?? d.category)
-            : d.category,
-      }))
+      const category =
+        extracted.merchant && !typed.has('category') && !expenseId ? rememberedCategory(extracted.merchant) : null
+      setDraft((d) => {
+        const filled: Partial<Draft> = {}
+        if (extracted.merchant && mayFill('merchant', d.merchant)) filled.merchant = extracted.merchant
+        if (fillTitle && extracted.merchant) filled.title = extracted.merchant
+        if (fillCurrency && currency) filled.currency = currency
+        if (extracted.total !== undefined && mayFill('amount', d.amount)) {
+          filled.amount = extracted.total.toFixed(moneyDecimals(filled.currency ?? d.currency))
+        }
+        if (extracted.date && mayFill('date', d.date)) filled.date = extracted.date
+        if (extracted.time && mayFill('time', d.time)) filled.time = extracted.time
+        if (category) filled.category = category
+        scannedRef.current = filled
+        return { ...d, ...filled }
+      })
       if (fillTitle && extracted.merchant) autoTitleRef.current = extracted.merchant
       // A receipt scanned from the home screen goes to the report its date
       // falls in, unless the person has already picked one.
       if (!givenReportId && !reportTouchedRef.current && extracted.date && mayFill('date', '')) {
         setReportChoice(pickReportFor(reportsRef.current, allExpensesRef.current, extracted.date))
       }
-      setScanState('done')
+      // Said plainly: "Details extracted" over an empty amount, for a blurred
+      // or sideways photo, sent people looking for details that weren't there.
+      const { merchant, date, time, total } = extracted
+      setScanState(total !== undefined ? 'done' : merchant || date || time ? 'no-amount' : 'failed')
     } catch {
       // The receipt is already attached; OCR failing just means manual entry.
       if (scan === scanGenRef.current) setScanState('failed')
@@ -493,6 +537,7 @@ export default function ExpenseEditor({
     pickGenRef.current++
     scanGenRef.current++
     setPicking(false)
+    clearScanned()
     setDirty(true)
     noteEdit()
     setImageBlob(null)
@@ -511,7 +556,7 @@ export default function ExpenseEditor({
   }
 
   const handleBack = () => {
-    if (dirty && !window.confirm('Discard this expense? Your typed details and photo will be lost.')) {
+    if ((dirty || picking) && !window.confirm('Discard this expense? Your typed details and photo will be lost.')) {
       return
     }
     onDone()
@@ -748,18 +793,26 @@ export default function ExpenseEditor({
   }
 
   const remove = async () => {
-    if (!existing) return
+    // The same lock as save(): a second tap took a second snapshot after the
+    // delete had started, and its Undo put nothing back.
+    if (!existing || submittingRef.current) return
+    submittingRef.current = true
     // No question first: the toast that follows offers Undo, which puts the
     // expense and its receipt pages back exactly as they were.
-    const snapshot = await snapshotExpense(existing.id)
-    await deleteExpense(existing.id)
-    setDirty(false)
-    setHasUnsavedWork(false)
-    onDeleted?.(
-      existing.reportId,
-      `Deleted "${existing.title || existing.merchant || 'expense'}"`,
-      () => restoreSnapshot(snapshot),
-    )
+    try {
+      const snapshot = await snapshotExpense(existing.id)
+      await deleteExpense(existing.id)
+      setDirty(false)
+      setHasUnsavedWork(false)
+      onDeleted?.(
+        existing.reportId,
+        `Deleted "${existing.title || existing.merchant || 'expense'}"`,
+        () => restoreSnapshot(snapshot),
+      )
+    } catch (err) {
+      submittingRef.current = false
+      throw err
+    }
   }
 
   // 03/11/2026 is March 11 or 3 November. Asked while the field holds one of
@@ -907,6 +960,11 @@ export default function ExpenseEditor({
             {scanState === 'done' && (
               <div className="scan-banner success" role="status">
                 {readFromText ? 'Details read from the PDF' : 'Details extracted'} — review and adjust below
+              </div>
+            )}
+            {scanState === 'no-amount' && (
+              <div className="scan-banner warn" role="status">
+                No amount found. Check that the photo is upright and in focus, or enter the amount below.
               </div>
             )}
             {scanState === 'failed' && (
