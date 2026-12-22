@@ -155,6 +155,45 @@ describe('Adding many receipts', () => {
   })
 })
 
+describe('A receipt taken while the save before it failed', () => {
+  // "Save and scan next" opens the camera as it saves. When the save failed,
+  // the new photo was held, and attached to whichever expense was opened next.
+  async function failThenTakePhoto() {
+    URL.createObjectURL = vi.fn(() => 'blob:photo')
+    URL.revokeObjectURL = vi.fn()
+    const image = await import('./image')
+    const compress = vi.spyOn(image, 'compressImage').mockImplementation(async (file) => file)
+    const db = await renderApp()
+    fireEvent.click(await screen.findByText(SAMPLE_REPORT.name))
+    fireEvent.click(await screen.findByRole('button', { name: /add expense/i }))
+    fireEvent.change(await screen.findByLabelText('Amount'), { target: { value: '12' } })
+    fireEvent.change(screen.getByLabelText('Merchant'), { target: { value: 'First Cafe' } })
+    vi.spyOn(db, 'saveExpenseWithImage').mockRejectedValueOnce(new DOMException('', 'QuotaExceededError'))
+    fireEvent.click(screen.getByRole('button', { name: /save and scan next/i }))
+    await screen.findByText(/storage is full/)
+    const photo = new File(['next'], 'next.jpg', { type: 'image/jpeg' })
+    fireEvent.change(screen.getByTestId('scan-input'), { target: { files: [photo] } })
+    return { db, compress }
+  }
+
+  it('is not attached to another expense opened afterwards', async () => {
+    const { compress } = await failThenTakePhoto()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await browserBack()
+    fireEvent.click(await screen.findByText('Travel adapter'))
+    await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Travel adapter'))
+    expect(compress).not.toHaveBeenCalled()
+  })
+
+  it('opens in the next editor once the first expense is saved', async () => {
+    const { db, compress } = await failThenTakePhoto()
+    fireEvent.click(screen.getByRole('button', { name: /^save expense$/i }))
+    await waitFor(() => expect(compress).toHaveBeenCalledOnce())
+    expect((await db.listAllExpenses()).some((e) => e.merchant === 'First Cafe')).toBe(true)
+    expect(screen.getByLabelText('Merchant')).toHaveValue('')
+  })
+})
+
 describe('Undo after a delete', () => {
   it('puts a deleted expense back on the report screen', async () => {
     await renderApp()
