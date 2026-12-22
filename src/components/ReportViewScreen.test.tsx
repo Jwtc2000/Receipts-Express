@@ -355,3 +355,17 @@ describe('the report menu', () => {
     }
   })
 })
+
+describe('renaming a report', () => {
+  it('keeps the old name when Escape is pressed', async () => {
+    const { db } = await renderReport()
+    fireEvent.click(screen.getByRole('button', { name: /\(rename\)/ }))
+    const input = screen.getByRole('textbox', { name: 'Report name' })
+    fireEvent.change(input, { target: { value: 'Not this' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    fireEvent.blur(input)
+    expect(await screen.findByRole('heading', { level: 1, name: /^Sample regional visit/ })).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 20))
+    expect((await db.getReport(SAMPLE_REPORT.id))?.name).toBe(SAMPLE_REPORT.name)
+  })
+})
