@@ -10,7 +10,7 @@ import { TERMS_VERSION } from './terms'
 // users there to read, and that they stay self-contained.
 const LEGAL_PAGES = ['privacy.html', 'terms.html', 'consumer-health-data.html'] as const
 
-// The pilot deck isn't a legal page, but it is linked from inside the app and
+// The pilot deck isn't a legal page, but it is published beside the app and
 // it used to load Google Fonts — the exact regression the self-hosting work
 // removed. Held to the no-external-subresource rule for that reason alone.
 const ALL_DOC_PAGES = [...LEGAL_PAGES, 'pilot-deck.html'] as const

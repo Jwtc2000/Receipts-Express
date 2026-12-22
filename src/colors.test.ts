@@ -5,29 +5,17 @@ import {
   dayColor,
   contrastText,
   rgbToCss,
-  HEADER_GRADIENT_A,
-  HEADER_GRADIENT_B,
-  type Rgb,
+  BRAND_GREEN,
 } from './colors'
 
 describe('dayColor', () => {
-  it('starts at the header gradient\'s first color for Day 1', () => {
-    expect(dayColor(1)).toEqual(HEADER_GRADIENT_A)
-  })
-
-  it('reaches the header gradient\'s second color at the last step', () => {
-    // The palette cycles every 6 days (see DAY_COLOR_STEPS in colors.ts).
-    expect(dayColor(6)).toEqual(HEADER_GRADIENT_B)
-  })
-
-  it('gives every day in the cycle a distinct color', () => {
-    const colors = [1, 2, 3, 4, 5, 6].map((d) => dayColor(d).join(','))
-    expect(new Set(colors).size).toBe(6)
-  })
-
-  it('cycles back to Day 1\'s color after the palette length', () => {
-    expect(dayColor(7)).toEqual(dayColor(1))
-    expect(dayColor(12)).toEqual(dayColor(6))
+  it('starts on the brand green and alternates, before the trip too', () => {
+    expect(dayColor(1)).toEqual(BRAND_GREEN)
+    expect(dayColor(2)).not.toEqual(BRAND_GREEN)
+    for (let day = -2; day <= 8; day++) {
+      expect(dayColor(day)).toEqual(dayColor(day + 2))
+      expect(dayColor(day)).not.toEqual(dayColor(day + 1))
+    }
   })
 })
 
@@ -38,18 +26,6 @@ describe('contrastText', () => {
 
   it('picks black text for a light background', () => {
     expect(contrastText([255, 255, 255])).toEqual([0, 0, 0])
-  })
-
-  // Both endpoints are dark, so both take white. That is a property of the
-  // palette, not an accident: the header, the day banners and the PDF all draw
-  // their text with contrastText, and a light endpoint would flip half the
-  // sweep to black text partway along the gradient.
-  it('picks white for the teal gradient endpoint', () => {
-    expect(contrastText(HEADER_GRADIENT_A)).toEqual([255, 255, 255])
-  })
-
-  it('picks white for the violet gradient endpoint', () => {
-    expect(contrastText(HEADER_GRADIENT_B)).toEqual([255, 255, 255])
   })
 
   it('gives every color in the day cycle at least 4.5:1 contrast with its chosen text color', () => {
@@ -65,7 +41,7 @@ describe('contrastText', () => {
       const lo = Math.min(a, b)
       return (hi + 0.05) / (lo + 0.05)
     }
-    for (let day = 1; day <= 6; day++) {
+    for (let day = 1; day <= 2; day++) {
       const bg = dayColor(day)
       const fg = contrastText(bg)
       const ratio = contrastRatio(relativeLuminance(bg), relativeLuminance(fg))
@@ -81,55 +57,74 @@ describe('rgbToCss', () => {
 })
 
 /**
- * The two gradient endpoints are written out by hand in six places. Five of
- * them are stylesheets the bundler never looks at together — src/styles.css
- * and the inline <style> block in each of the four docs/ pages — so a change
- * made in one is invisible to every other, and the app header can drift out of
- * step with the header on the privacy policy without anything failing. The
- * sixth, the pilot deck, hides the pair inside a `--brand-gradient` shorthand
- * under a different variable name, which is how it was missed the last time
- * the palette moved.
- *
- * src/colors.ts is the source of truth because it is the copy the running app
- * actually computes from: the day-banner sequence and the PDF export are
- * interpolated between these two values. Everything below is checked against
- * it rather than against a literal, so this test cannot itself go stale when
- * the palette changes — it will simply demand that the other five follow.
+ * The palette is written out by hand in several files the bundler never looks
+ * at together: src/styles.css, a <style> block in each legal page, the icon,
+ * the logo and two theme-color settings. src/colors.ts is what they are all
+ * checked against, so one cannot drift from the rest unnoticed.
  */
-describe('brand gradient', () => {
-  function toHex([r, g, b]: Rgb): string {
-    return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`
+describe('one palette everywhere', () => {
+  const readRepo = (path: string) =>
+    readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf-8')
+  const GREEN = `#${BRAND_GREEN.map((c) => c.toString(16).padStart(2, '0')).join('')}`
+  const LEGAL = ['docs/privacy.html', 'docs/terms.html', 'docs/consumer-health-data.html']
+
+  function tokens(path: string): Record<string, string> {
+    const css = readRepo(path)
+    const at = css.indexOf(':root {')
+    const block = css.slice(at, css.indexOf('}', at))
+    return Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2].toLowerCase()]))
   }
 
-  const HEX_A = toHex(HEADER_GRADIENT_A)
-  const HEX_B = toHex(HEADER_GRADIENT_B)
+  it.each(['index.html', 'vite.config.ts', 'public/icons/icon.svg', 'src/components/LogoTitle.tsx', ...LEGAL])(
+    '%s uses the brand green',
+    (path) => {
+      expect(readRepo(path)).toContain(GREEN)
+    },
+  )
 
-  function readRepo(path: string): string {
-    return readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf-8')
-  }
-
-  // Every copy that names the endpoints with the same two custom properties.
-  const NAMED_COPIES = [
-    'src/styles.css',
-    'docs/privacy.html',
-    'docs/terms.html',
-    'docs/consumer-health-data.html',
-  ] as const
-
-  it.each(NAMED_COPIES)('%s declares the endpoints src/colors.ts computes from', (path) => {
-    const source = readRepo(path)
-    expect(source).toMatch(new RegExp(`--header-gradient-a:\\s*${HEX_A}\\s*;`, 'i'))
-    expect(source).toMatch(new RegExp(`--header-gradient-b:\\s*${HEX_B}\\s*;`, 'i'))
+  it.each(LEGAL)('%s declares the same colours as the app', (path) => {
+    const app = tokens('src/styles.css')
+    const page = tokens(path)
+    expect(page['green-dark']).toBe(GREEN)
+    for (const [name, value] of Object.entries(page)) expect(value, `--${name}`).toBe(app[name])
   })
 
-  // The deck has no separate endpoint tokens — both hexes live inside one
-  // linear-gradient() value — so it is matched on the declaration rather than
-  // on a variable name.
-  it('docs/pilot-deck.html carries the same endpoints in --brand-gradient', () => {
-    const declaration = /--brand-gradient:\s*([^;]+);/i.exec(readRepo('docs/pilot-deck.html'))
-    expect(declaration, 'docs/pilot-deck.html no longer declares --brand-gradient').not.toBeNull()
-    const value = declaration![1].toLowerCase()
-    expect(value).toContain(HEX_A)
-    expect(value).toContain(HEX_B)
+  it.each(['src/styles.css', 'index.html', 'vite.config.ts', 'public/icons/icon.svg', ...LEGAL])(
+    '%s has none of the old teal and violet',
+    (path) => {
+      expect(readRepo(path)).not.toMatch(/#0f766e|#115e59|#6d28d9|#7c3aed|#5b21b6/i)
+    },
+  )
+
+  it('every text and background pairing is readable (WCAG AA)', () => {
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      const c = (v: number) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+      return 0.2126 * c(r) + 0.7152 * c(g) + 0.0722 * c(b)
+    }
+    const contrast = (a: string, b: string) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+      return (hi + 0.05) / (lo + 0.05)
+    }
+    const t = tokens('src/styles.css')
+    expect(t['green-dark']).toBe(GREEN)
+    const text: [string, string][] = [
+      ['card', 'green'], // buttons
+      ['card', 'green-dark'], // the header
+      ['green', 'card'],
+      ['green', 'bg'],
+      ['green-dark', 'green-light'],
+      ['green-dark', 'bg'],
+      ['accent', 'card'],
+      ['accent', 'bg'],
+      ['accent-text', 'accent-light'],
+      ['text', 'bg'],
+      ['muted', 'card'],
+      ['muted', 'bg'],
+    ]
+    for (const [fg, bg] of text) expect(contrast(t[fg], t[bg]), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5)
+    // The edge of a form field: 3:1.
+    expect(contrast(t['field-border'], t.card)).toBeGreaterThanOrEqual(3)
+    expect(contrast(t['field-border'], t.bg)).toBeGreaterThanOrEqual(3)
   })
 })
