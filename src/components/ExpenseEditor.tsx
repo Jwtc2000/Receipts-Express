@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Expense, Report } from '../types'
-import { CATEGORIES, CURRENCY_CODE_MESSAGE, ENTRY_YEAR_MESSAGE, formatDate, isCurrencyCode, isEntryDate, isTimeOfDay, moneyDecimals, newId, roundMoney, todayIso } from '../types'
+import { CATEGORIES, CURRENCY_CODE_MESSAGE, ENTRY_YEAR_MESSAGE, currencyOf, formatDate, isCurrencyCode, isEntryDate, isTimeOfDay, moneyDecimals, newId, roundMoney, todayIso } from '../types'
 import {
   getExpense,
   getReport,
@@ -195,6 +195,8 @@ export default function ExpenseEditor({
   // The currency a scan read off the receipt, while the field still holds it.
   // It outranks the one the report's other receipts are in.
   const scannedCurrencyRef = useRef<string | null>(null)
+  // The scanned receipt has a bare "$" on it (see currencyUsedIn).
+  const dollarSignRef = useRef(false)
   const reportChoiceRef = useRef(reportChoice)
   reportChoiceRef.current = reportChoice
   // Synchronous re-entry lock for save() — the `saving` state above only
@@ -275,7 +277,7 @@ export default function ExpenseEditor({
   // person types a currency themselves.
   useEffect(() => {
     if (expenseId || typedRef.current.has('currency') || scannedCurrencyRef.current) return
-    const currency = currencyUsedIn(allExpenses, reportChoice)
+    const currency = currencyUsedIn(allExpenses, reportChoice, dollarSignRef.current)
     if (currency && isCurrencyCode(currency)) setDraft((d) => ({ ...d, currency }))
   }, [reportChoice, allExpenses, expenseId])
 
@@ -401,6 +403,7 @@ export default function ExpenseEditor({
   const clearScanned = () => {
     const scanned = scannedRef.current
     scannedRef.current = {}
+    dollarSignRef.current = false
     const keys = (Object.keys(scanned) as (keyof Draft)[]).filter((key) => !typedRef.current.has(key))
     if (keys.length === 0) return
     // On a saved expense a scan only ever fills a field that was empty.
@@ -489,10 +492,14 @@ export default function ExpenseEditor({
       const fillCurrency = !expenseId && !typed.has('currency')
       const hadScannedCurrency = scannedCurrencyRef.current !== null
       if (fillCurrency) scannedCurrencyRef.current = extracted.currency ?? null
+      const dollarSign = !!extracted.dollarSign
+      dollarSignRef.current = dollarSign
       // A replacement receipt that doesn't say must not keep the first one's.
       const currency =
         extracted.currency ??
-        (hadScannedCurrency ? (currencyUsedIn(allExpensesRef.current, reportChoiceRef.current) ?? 'USD') : null)
+        (hadScannedCurrency || dollarSign
+          ? (currencyUsedIn(allExpensesRef.current, reportChoiceRef.current, dollarSign) ?? 'USD')
+          : null)
       // `expenseId`, not `existing`: this handler closed over `existing` when
       // the file was picked, which can be before the saved expense finished
       // loading, and would then treat a saved expense as a new one.
@@ -866,7 +873,11 @@ export default function ExpenseEditor({
       setReportChoice(pickReportFor(reportsRef.current, allExpensesRef.current, date))
     }
   }
-  const askCurrency = !expenseId && scanned.isForeign && !scanned.currency && !typedRef.current.has('currency')
+  // Also for a receipt that isn't known to be foreign, when the currency it was
+  // given is only the one the report's last receipt was in.
+  const carriedCurrency = scanned.total !== undefined && currencyOf(draft.currency) !== 'USD'
+  const askCurrency =
+    !expenseId && (scanned.isForeign || carriedCurrency) && !scanned.currency && !typedRef.current.has('currency')
 
   const reportOptions = reports.filter((r) => !r.filedAt || r.id === reportChoice || r.id === existing?.reportId)
   // The report picker shows for a receipt scanned from the home screen, and

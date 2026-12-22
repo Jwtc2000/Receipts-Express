@@ -508,9 +508,12 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
                           min="0"
                           placeholder="e.g. 1.08"
                           value={exchangeRateDrafts[currency] ?? ''}
-                          onChange={(e) =>
-                            setExchangeRateDrafts((d) => ({ ...d, [currency]: e.target.value }))
-                          }
+                          onChange={(e) => {
+                            // Read now: React may run the function below after
+                            // it has put the field's old value back.
+                            const { value } = e.target
+                            setExchangeRateDrafts((d) => ({ ...d, [currency]: value }))
+                          }}
                           onBlur={(e) => void saveExchangeRate(currency, e.target.value)}
                         />
                       </label>
