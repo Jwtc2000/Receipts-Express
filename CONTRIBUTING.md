@@ -16,6 +16,13 @@ asks nothing else of you.
 If you want different terms, say so in the pull request. I will not merge a contribution I
 cannot take under Apache-2.0.
 
+## Forks and the name
+
+You may fork the code under the same licence, but it does not include the Fareleaf™ name,
+or the use of the logo or app icon to identify your version. If you publish a fork, please
+give it its own name, logo and icon. You can still say it is based on Fareleaf. The
+[README](./README.md#forks-and-the-fareleaf-name) has the details.
+
 ## Sign-off
 
 Please add a `Signed-off-by` line to the commits in a pull request, certifying the
