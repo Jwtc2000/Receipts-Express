@@ -159,6 +159,15 @@ describe('reading a damaged backup', () => {
     expect(await salvage('')).toBeNull()
   })
 
+  // Each of these, a megabyte long, would take hours if every opening were
+  // followed to the end of the file.
+  it('gives up quickly on a file made to be slow', async () => {
+    const head = TEXT.slice(0, TEXT.indexOf('"reports":[') + 11)
+    for (const piece of ['{"a":', '{"', '{":', '{"a":{"b":1},', '{"a":"', '{"a":[', '{   ', '"a":{"b":"\\\\"},']) {
+      expect(await salvage(head + piece.repeat(1_000_000 / piece.length)), piece).toBeNull()
+    }
+  }, 10_000)
+
   // The guarantee: wherever the damage is, whatever comes back is a record
   // exactly as it was written, and everything before a cut comes back.
   it('gives back whole records only, wherever the file is cut', async () => {

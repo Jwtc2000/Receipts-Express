@@ -66,6 +66,10 @@ function endOfObject(text: string, start: number): number | null {
       // Records hold no list of objects: this is the next record, and the end
       // of the one being read is gone.
       if (depth > 0 && !/:\s*$/.test(text.slice(Math.max(start, i - 20), i))) return -1
+      // A report's exchange rates are the deepest a record goes. Followed
+      // further, a small file of nothing but openings froze the app: each one
+      // was read to the end of the file.
+      if (depth === 2) return -1
       depth++
       at = i + 1
     } else if (found[0] === '}') {
