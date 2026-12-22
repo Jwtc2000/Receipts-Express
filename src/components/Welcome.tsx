@@ -79,7 +79,7 @@ export default function Welcome({ onStart }: { onStart: () => void }) {
               <h1>
                 <span>Trip receipts in.</span> <span>A finished expense report out.</span>
               </h1>
-              <p>Free, no ads, open source. Your receipts stay on your device.</p>
+              <p>Free, no ads, and the code is public. Your receipts stay on your device.</p>
               <button type="button" className="btn welcome-start" onClick={onStart}>
                 Try it
               </button>

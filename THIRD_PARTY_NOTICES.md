@@ -3,8 +3,9 @@
 Fareleaf 1.17.0 (then called Receipts Express). Compiled 2026-11-23 from the packages installed in `node_modules/`
 and from the build they produce.
 
-Fareleaf itself is licensed under the Apache License, Version 2.0, Copyright 2026
-Jordan Campbell. That text ships to every user as `LICENSE.txt`. **This file is about other
+Fareleaf itself is licensed under the Apache License, Version 2.0, with the Commons Clause
+License Condition v1.0, Copyright 2026 Jordan Campbell. The condition covers Fareleaf's own
+code, not the components below, which stay under their own licences. That text ships to every user as `LICENSE.txt`. **This file is about other
 people's code, not that.**
 
 ## 1. What this covers, and how it was checked

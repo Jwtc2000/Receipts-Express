@@ -330,10 +330,35 @@ describe('legal pages', () => {
     expect(prose).toMatch(/Global Privacy Control/i)
   })
 
+  // The Commons Clause forbids selling the app, so it does not meet the usual
+  // definition of open source. The README says so once, and nothing claims it.
+  it.each([
+    'index.html',
+    'assets/link-preview.html',
+    'src/components/Welcome.tsx',
+    'src/components/ReportList.tsx',
+    'docs/privacy.html',
+    'docs/PILOT.md',
+    'docs/PILOT_DECK.md',
+    'docs/pilot-deck.html',
+  ])('%s does not call Fareleaf open source', (path) => {
+    expect(readRepo(path)).not.toMatch(/open[\s-]source/i)
+  })
+
+  it('the license is the Commons Clause, then the whole Apache License', () => {
+    const license = readRepo('LICENSE')
+    expect(license.startsWith('“Commons Clause” License Condition v1.0')).toBe(true)
+    expect(license).toContain('Software: Fareleaf')
+    expect(license).toContain('TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION')
+    expect(license).toContain('END OF TERMS AND CONDITIONS')
+  })
+
   it('the terms carry the disclaimer, license, and as-is wording', () => {
     const prose = readProse('terms.html')
     expect(prose).toMatch(/no affiliation with, endorsement from, or approval by/i)
-    expect(prose).toMatch(/Apache License 2\.0/)
+    expect(prose).toMatch(/Apache License 2\.0 with the Commons Clause/)
+    expect(prose).toMatch(/may not sell the software/)
+    expect(prose).toMatch(/Using\s+Fareleaf at work[^.]*is not selling it/)
     expect(prose).toMatch(/&quot;as is&quot;|"as is"/i)
     expect(prose).toMatch(/not liable for any damages/i)
   })
