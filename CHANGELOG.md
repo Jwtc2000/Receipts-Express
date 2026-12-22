@@ -14,6 +14,22 @@ merge to `main` that changes app behavior gets a version bump and a tag.
 - **Rotate a receipt photo.** A sideways or upside-down photo that carries no
   record of which way it was held could not be read. **Rotate**, beside Retake,
   turns it and reads it again. When nothing was read, the message says to try it.
+
+## [1.34.5] - 2026-12-22
+
+### Fixed
+- An exchange rate typed in the report menu could be saved as blank when the app
+  was busy.
+
+## [1.34.4] - 2026-12-22
+
+### Fixed
+- **US receipts on a trip abroad are no longer added as pounds or euros.** A
+  receipt with only a "$" on it took the currency of the receipt before it. It
+  now goes in as US dollars, or as the dollars or pesos the report already has.
+- A receipt that shows no currency at all still takes the one before it, and the
+  app now asks you to check it, both for one receipt and in Add many.
+
 ## [1.34.3] - 2026-12-22
 
 ### Fixed

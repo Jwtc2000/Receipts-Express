@@ -776,6 +776,26 @@ describe('ExpenseEditor in 1.25.0', () => {
     expect(screen.getByLabelText('Category')).toHaveValue('Travel')
   })
 
+  it('asks about a currency taken from the report, and keeps a "$" receipt out of its pounds', async () => {
+    const { extractReceipt } = await import('../ocr')
+    db.listAllExpenses.mockResolvedValue([baseExpense({ id: 'old', currency: 'GBP', createdAt: 5 })])
+    const user = userEvent.setup()
+    const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+    await waitFor(() => expect(screen.getByLabelText('Currency')).toHaveValue('GBP'))
+
+    vi.mocked(extractReceipt).mockResolvedValueOnce({ rawText: '', total: 12.86 })
+    await user.upload(pickFileInput(container), new File(['photo'], 'one.jpg', { type: 'image/jpeg' }))
+    await screen.findByText(/Details extracted/)
+    expect(screen.getByLabelText('Currency')).toHaveValue('GBP')
+    expect(screen.getByText(/Couldn't tell the currency/)).toBeInTheDocument()
+
+    vi.mocked(extractReceipt).mockResolvedValueOnce({ rawText: '', total: 15.55, dollarSign: true })
+    await user.upload(pickFileInput(container), new File(['photo'], 'two.jpg', { type: 'image/jpeg' }))
+    await waitFor(() => expect(screen.getByLabelText('Amount')).toHaveValue(15.55))
+    expect(screen.getByLabelText('Currency')).toHaveValue('USD')
+    expect(screen.queryByText(/Couldn't tell the currency/)).toBeNull()
+  })
+
   it('deletes from the editor without asking, and offers Undo', async () => {
     getExpense.mockResolvedValue(baseExpense())
     const onDeleted = vi.fn()
