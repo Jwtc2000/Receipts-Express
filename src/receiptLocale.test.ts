@@ -107,6 +107,13 @@ describe('currency', () => {
     expect(currency(...lines)).toBe(code)
   })
 
+  it('says when all there is is a "$"', () => {
+    expect(readLocale(['Total $32.40']).dollarSign).toBe(true)
+    expect(readLocale(['Total 32.40']).dollarSign).toBeUndefined()
+    expect(readLocale(['Total €32.40']).dollarSign).toBeUndefined()
+    expect(readLocale(['Springfield, IL 62701', 'Total $32.40']).dollarSign).toBeUndefined()
+  })
+
   it('leaves out what the receipt does not settle', () => {
     expect(currency('Total $32.40')).toBeUndefined()
     expect(currency('Fecha 08/10/2026', 'Importe $ 125.50')).toBeUndefined()
