@@ -2,6 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import type { Report, Expense } from '../types'
 import {
   CURRENCY_CODE_MESSAGE,
+  currencyOf,
   ENTRY_YEAR_MESSAGE,
   formatMoney,
   formatTotal,
@@ -177,7 +178,7 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
   // ---- FOREIGN -> USD conversion (manually-entered rates; see Report Menu) ----
 
   const foreignCurrencies = [
-    ...new Set(expenses.map((e) => e.currency.trim().toUpperCase()).filter((c) => c && c !== 'USD')),
+    ...new Set(expenses.map((e) => currencyOf(e.currency)).filter((c) => c !== 'USD')),
   ].sort()
   // The allowance's own currency needs a rate too: a meal in another currency
   // is converted to it through US dollars.

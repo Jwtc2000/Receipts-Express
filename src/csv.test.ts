@@ -134,7 +134,36 @@ describe('buildExpenseCsv', () => {
   })
   it('neutralises a cell that starts with a tab or carriage return', () => {
     const csv = buildExpenseCsv([makeExpense({ title: '\t=1+1', notes: '\r=2+2' })])
-    expect(csv).toContain("'\t=1+1")
-    expect(csv).toContain("'\r=2+2")
+    // Guarded on both sides of the tab, which some imports split at.
+    expect(csv).toContain("'\t'=1+1")
+    expect(csv).toContain("'\r'=2+2")
+  })
+
+  it('neutralises a formula after a semicolon or a line break, where a comma-decimal spreadsheet starts a cell', () => {
+    const csv = buildExpenseCsv([
+      makeExpense({ title: 'Taxi;=HYPERLINK("x")', merchant: 'Cab;+SUM(1)', notes: 'one\n@SUM(1)\n- tip; 5-6 pm' }),
+    ])
+    expect(csv).toContain("Taxi;'=HYPERLINK")
+    expect(csv).toContain("Cab;'+SUM(1)")
+    // A list in a note, and an ordinary semicolon, are left as they were typed.
+    expect(csv).toContain("one\n'@SUM(1)\n- tip; 5-6 pm")
+  })
+
+  it('neutralises full-width formula characters, and ones behind a space', () => {
+    const csv = buildExpenseCsv([makeExpense({ title: '＝1+1', merchant: ' =1+1' })])
+    expect(csv).toContain("'＝1+1,' =1+1")
+  })
+
+  it('keeps the third decimal of a currency that has one, and rounds as the screen does', () => {
+    const cols = (e: Partial<Expense>) => buildExpenseCsv([makeExpense(e)]).split('\r\n')[1].split(',')
+    // 12.345 dinars was written as 12.35 beside "KWD 12.345" on the PDF.
+    expect(cols({ amount: 12.345, personalAmount: 0.005, currency: 'KWD' }).slice(4, 7)).toEqual(['12.345', '0.005', 'KWD'])
+    expect(cols({ amount: 1.005 })[4]).toBe('1.01')
+    expect(cols({ amount: 1980, currency: 'JPY' })[4]).toBe('1980.00')
+  })
+
+  it('writes no personal amount for a refund saved with the whole of it as personal', () => {
+    const cols = buildExpenseCsv([makeExpense({ amount: -40, personalAmount: -40 })]).split('\r\n')[1].split(',')
+    expect(cols.slice(4, 6)).toEqual(['-40.00', '0.00'])
   })
 })
