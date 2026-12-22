@@ -23,6 +23,7 @@ import { captureErrorMessage, categoryUsedAt, currencyUsedIn, openReceiptFile, r
 import type { ExtractedReceipt } from '../ocr'
 import { asksAboutDate } from '../receiptLocale'
 import { setHasUnsavedWork, isDiscardConfirmed, noteEdit } from '../unsavedWork'
+import { rotateImage } from '../image'
 import Icon from './icons'
 import { HeaderPlanes } from './decorative'
 
@@ -416,6 +417,37 @@ export default function ExpenseEditor({
 
   const onImagePicked = async (file: File | undefined) => {
     if (!file) return
+    await attach(
+      () => openReceiptFile(file),
+      (err) => captureErrorMessage(err, isPdfFile(file)),
+    )
+  }
+
+  // The photo as it was attached and how far it has been turned since. Each
+  // turn starts from that one, so turning it round again doesn't wear it out.
+  const turnedRef = useRef<{ original: Blob; turns: number; shown: Blob } | null>(null)
+
+  /**
+   * Turn a sideways or upside-down photo a quarter turn and read it again. A
+   * photo with no record of which way up it was held can't be read otherwise.
+   */
+  const rotate = async () => {
+    if (!imageBlob) return
+    const last = turnedRef.current
+    const original = last?.shown === imageBlob ? last.original : imageBlob
+    const turns = last?.shown === imageBlob ? (last.turns + 1) % 4 : 1
+    await attach(
+      async () => {
+        const shown = turns === 0 ? original : await rotateImage(original, turns)
+        turnedRef.current = { original, turns, shown }
+        return { pages: [shown], fromText: null }
+      },
+      () => "Couldn't turn that photo. Try again.",
+    )
+  }
+
+  /** Put a receipt on this expense and read its details. */
+  const attach = async (open: () => Promise<CapturedFile>, failure: (err: unknown) => string) => {
     setCaptureError(null)
     // Bump the generation before any await — if a second pick starts before
     // this one resolves, this run's `gen` stops matching pickGenRef.current
@@ -430,17 +462,17 @@ export default function ExpenseEditor({
     // Rendering/compression can genuinely fail (an unsupported photo format
     // like HEIC on some browsers, a corrupt file, a password-protected or
     // malformed PDF, or canvas.toBlob returning null). Without this catch
-    // the rejection was swallowed by the `void onImagePicked(...)` caller
+    // the rejection was swallowed by the caller
     // and the freshly picked receipt vanished with no message.
     let captured: CapturedFile
     try {
-      captured = await openReceiptFile(file)
+      captured = await open()
     } catch (err) {
       if (gen !== pickGenRef.current) return
       // Nothing was attached, so only earlier edits still count.
       setHasUnsavedWork(dirtyRef.current)
       setPicking(false)
-      setCaptureError(captureErrorMessage(err, isPdfFile(file)))
+      setCaptureError(failure(err))
       return
     }
     if (gen !== pickGenRef.current) return
@@ -489,8 +521,10 @@ export default function ExpenseEditor({
       // `expenseId`, not `existing`: this handler closed over `existing` when
       // the file was picked, which can be before the saved expense finished
       // loading, and would then treat a saved expense as a new one.
+      // An amount of 0 counts as empty: Add many saves that when it can't read
+      // the photo, and turning the photo is how to put it right.
       const mayFill = (key: keyof Draft, current: string) =>
-        !typed.has(key) && (expenseId ? current === '' : true)
+        !typed.has(key) && (expenseId ? current === '' || (key === 'amount' && Number(current) === 0) : true)
       // Decided once, outside the updater, so the title and the record of who
       // filled it cannot disagree: only a title this scan actually fills in
       // is recorded as automatic, and so open to a later scan.
@@ -829,6 +863,10 @@ export default function ExpenseEditor({
       setReportChoice(pickReportFor(reportsRef.current, allExpensesRef.current, date))
     }
   }
+  // Not for several pages: they come from a PDF, and turn one way or another
+  // page by page.
+  const canRotate = !!imageBlob && extraImageUrls.length === 0
+
   const askCurrency = !expenseId && scanned.isForeign && !scanned.currency && !typedRef.current.has('currency')
 
   const reportOptions = reports.filter((r) => !r.filedAt || r.id === reportChoice || r.id === existing?.reportId)
@@ -912,6 +950,11 @@ export default function ExpenseEditor({
                   </div>
                 )}
                 <div className="preview-actions">
+                  {canRotate && (
+                    <button className="btn ghost small with-icon" disabled={picking} onClick={() => void rotate()}>
+                      <Icon name="rotate" size={16} /> Rotate
+                    </button>
+                  )}
                   <button className="btn ghost small with-icon" disabled={picking} onClick={() => cameraInput.current?.click()}>
                     <Icon name="camera" size={16} /> Retake
                   </button>
@@ -964,12 +1007,16 @@ export default function ExpenseEditor({
             )}
             {scanState === 'no-amount' && (
               <div className="scan-banner warn" role="status">
-                No amount found. Check that the photo is upright and in focus, or enter the amount below.
+                {canRotate
+                  ? 'No amount found. If the photo is sideways, tap Rotate. Otherwise enter the amount below.'
+                  : 'No amount found. Check that the photo is upright and in focus, or enter the amount below.'}
               </div>
             )}
             {scanState === 'failed' && (
               <div className="scan-banner warn" role="status">
-                Couldn't read the receipt — enter details manually
+                {canRotate
+                  ? "Couldn't read the receipt. If the photo is sideways, tap Rotate. Otherwise enter the details below."
+                  : "Couldn't read the receipt — enter details manually"}
               </div>
             )}
             {captureError && (

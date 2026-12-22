@@ -14,6 +14,7 @@ export type IconName =
   | 'warning'
   | 'express-arrow'
   | 'search'
+  | 'rotate'
   | 'backup'
   | 'file'
   | 'edit'
@@ -25,6 +26,7 @@ export type IconName =
  * https://github.com/feathericons/feather. Each was compared against upstream `icons/*.svg`:
  *
  *   camera, trash, swap (Feather `repeat`), search  path data identical
+ *   rotate     Feather `rotate-cw`, identical
  *   image      Feather `image`, identical but for a dropped `ry` on the rect
  *   warning    Feather `alert-triangle`, identical (the `L` after the moveto is implicit here)
  *   backup     Feather `download`: the arrow is identical, the tray is redrawn
@@ -116,6 +118,12 @@ const PATHS: Record<IconName, ReactNode> = {
       <polyline points="13 6 19 12 13 18" />
       <line x1="1" y1="7" x2="6" y2="7" />
       <line x1="1" y1="17" x2="6" y2="17" />
+    </>
+  ),
+  rotate: (
+    <>
+      <polyline points="23 4 23 10 17 10" />
+      <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
     </>
   ),
   search: (
