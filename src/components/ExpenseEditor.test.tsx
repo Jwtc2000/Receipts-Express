@@ -16,11 +16,13 @@ const db = vi.hoisted(() => ({
   // reads the one it is given.
   getReport: vi.fn((id: string) => Promise.resolve({ id, name: 'the report', createdAt: 1, startDate: '', endDate: '' })),
   saveExpenseWithImage: vi.fn().mockResolvedValue(undefined),
+  inMemory: vi.fn((blob: Blob) => Promise.resolve(blob)),
+  isPrivateWindowError: vi.fn(() => false),
+  PRIVATE_WINDOW_MESSAGE: 'private window',
   getImage: vi.fn((id: string) => Promise.resolve({ id, blob: new Blob(['x']) })),
   nextPosition: vi.fn().mockResolvedValue(0),
   listReports: vi.fn().mockResolvedValue([]),
   listAllExpenses: vi.fn().mockResolvedValue([]),
-  saveReport: vi.fn().mockResolvedValue(undefined),
   deleteExpense: vi.fn().mockResolvedValue(undefined),
   snapshotExpense: vi.fn().mockResolvedValue({ reports: [], expenses: [], images: [] }),
   restoreSnapshot: vi.fn().mockResolvedValue(undefined),
@@ -635,7 +637,6 @@ describe('ExpenseEditor in 1.25.0', () => {
   beforeEach(() => {
     db.listReports.mockResolvedValue([])
     db.listAllExpenses.mockResolvedValue([])
-    db.saveReport.mockClear()
     db.nextPosition.mockClear()
   })
 
@@ -675,6 +676,7 @@ describe('ExpenseEditor in 1.25.0', () => {
     ])
     const ocr = await import('../ocr')
     vi.mocked(ocr.extractReceipt).mockResolvedValueOnce({ merchant: 'Cafe', date: '2026-07-18', total: 4.5, rawText: '' })
+    db.getReport.mockResolvedValueOnce(report('memphis') as never)
     const onDone = vi.fn()
     const file = new File(['photo'], 'receipt.jpg', { type: 'image/jpeg' })
     render(<ExpenseEditor initialFile={file} onDone={onDone} />)
@@ -682,7 +684,7 @@ describe('ExpenseEditor in 1.25.0', () => {
     await userEvent.setup().click(screen.getByRole('button', SAVE_BUTTON))
     await waitFor(() => expect(onDone).toHaveBeenCalledWith({ id: 'memphis', name: 'Report memphis' }))
     expect(saveExpenseWithImage.mock.calls[0][0].reportId).toBe('memphis')
-    expect(db.saveReport).not.toHaveBeenCalled()
+    expect(saveExpenseWithImage.mock.calls[0][3]).toBeUndefined()
   })
 
   it('makes a new report for a receipt no report covers', async () => {
@@ -693,16 +695,33 @@ describe('ExpenseEditor in 1.25.0', () => {
     await user.type(screen.getByLabelText('Amount'), '20')
     await user.type(screen.getByLabelText('Merchant'), 'Cafe')
     await user.click(screen.getByRole('button', SAVE_BUTTON))
-    await waitFor(() => expect(db.saveReport).toHaveBeenCalled())
-    const made = db.saveReport.mock.calls[0][0]
+    await waitFor(() => expect(saveExpenseWithImage).toHaveBeenCalled())
+    // Handed over with the expense, to be written together with it.
+    const made = saveExpenseWithImage.mock.calls[0][3]
     expect(made).toMatchObject({ startDate: '', endDate: '' })
     expect(made.name).toMatch(/^Expenses, /)
     expect(saveExpenseWithImage.mock.calls[0][0].reportId).toBe(made.id)
   })
 
+  // Saving put the expense back without the photo still shown on the screen.
+  it('puts the receipt back too when the expense was deleted in another tab', async () => {
+    getExpense.mockResolvedValueOnce(baseExpense({ imageId: 'img-1' }))
+    const blob = new Blob(['photo'])
+    getImage.mockResolvedValueOnce({ id: 'img-1', blob })
+    const user = userEvent.setup()
+    render(<ExpenseEditor reportId="report-1" expenseId="expense-1" onDone={vi.fn()} />)
+    await screen.findByAltText('Receipt, page 1')
+    getExpense.mockResolvedValueOnce(undefined)
+    await user.click(screen.getByRole('button', SAVE_BUTTON))
+    await waitFor(() => expect(saveExpenseWithImage).toHaveBeenCalled())
+    const [expense, newImages] = saveExpenseWithImage.mock.calls[0]
+    expect(newImages).toEqual([{ id: expense.imageId, blob }])
+  })
+
   it('moves a saved expense to the report picked for it', async () => {
     getExpense.mockResolvedValue(baseExpense({ position: 3 }))
     db.listReports.mockResolvedValue([report('report-1'), report('report-2')])
+    db.getReport.mockResolvedValueOnce(report('report-2') as never)
     const onDone = vi.fn()
     const user = userEvent.setup()
     render(<ExpenseEditor reportId="report-1" expenseId="expense-1" onDone={onDone} />)

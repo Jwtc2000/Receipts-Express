@@ -2147,7 +2147,7 @@ body {
   }
 }
 
-/* ---- Storage (eviction) warning banner ---- */
+/* ---- Backup reminder for a Safari tab (StorageWarning.tsx) ---- */
 
 .storage-warning {
   /* In normal flow at the top of the page. It used to be sticky, which did
@@ -2156,18 +2156,23 @@ body {
   position: relative;
   z-index: 40;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 12px;
   padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
-  background: var(--accent-light);
-  border-bottom: 1px solid var(--accent);
+  background: var(--green-light);
+  border-bottom: 1px solid var(--border);
   color: var(--text);
+}
+
+.storage-warning-body {
+  flex: 1 1 260px;
 }
 
 .storage-warning-body strong {
   display: block;
-  color: var(--accent-text);
+  color: var(--green-dark);
   font-size: 0.95rem;
   margin-bottom: 2px;
 }
@@ -2178,8 +2183,9 @@ body {
   margin: 0;
 }
 
-.storage-warning .btn {
-  flex-shrink: 0;
+.storage-warning-actions {
+  display: flex;
+  gap: 8px;
 }
 
 /* ---- Export error banner (report view) ---- */

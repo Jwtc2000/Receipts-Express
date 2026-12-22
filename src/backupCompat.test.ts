@@ -178,7 +178,7 @@ describe('backups written by earlier releases', () => {
       await commitBackup(await validateBackup(new File([text], name, { type: 'application/json' })))
       const before = { reports: await db.listReports(), expenses: await db.listAllExpenses() }
 
-      expect(await exportBackup()).toBe(true)
+      expect(await exportBackup()).toEqual({ unreadable: [] })
       const exported = shareOrDownloadFile.mock.calls[0][0] as File
 
       // Onto an empty device, as after losing the phone.
@@ -253,7 +253,7 @@ describe('a record with every field set', () => {
       await db.saveImage({ id, blob: new Blob([id], { type: 'image/jpeg' }) })
     }
     saveProfile(EVERY_PROFILE_FIELD)
-    expect(await exportBackup()).toBe(true)
+    expect(await exportBackup()).toEqual({ unreadable: [] })
     const exported = shareOrDownloadFile.mock.calls[0][0] as File
     // The id from before the rename to Fareleaf. Earlier versions refuse any
     // other, so it has to stay for them to restore a backup made today.

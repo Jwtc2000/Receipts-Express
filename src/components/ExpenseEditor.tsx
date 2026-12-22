@@ -6,10 +6,12 @@ import {
   getReport,
   saveExpenseWithImage,
   getImage,
+  inMemory,
+  isPrivateWindowError,
+  PRIVATE_WINDOW_MESSAGE,
   nextPosition,
   listReports,
   listAllExpenses,
-  saveReport,
   deleteExpense,
   snapshotExpense,
   restoreSnapshot,
@@ -217,14 +219,16 @@ export default function ExpenseEditor({
       if (expense.imageId) {
         const img = await getImage(expense.imageId)
         if (img) {
-          setImageBlob(img.blob)
+          // Held in memory, so it can still be saved if another tab deletes
+          // the stored one (see inMemory).
+          setImageBlob(await inMemory(img.blob).catch(() => img.blob))
           setImageUrl(URL.createObjectURL(img.blob))
         }
       }
       if (expense.extraImageIds?.length) {
         const extras = await Promise.all(expense.extraImageIds.map((id) => getImage(id)))
         const blobs = extras.filter((img): img is NonNullable<typeof img> => !!img).map((img) => img.blob)
-        setExtraImageBlobs(blobs)
+        setExtraImageBlobs(await Promise.all(blobs.map((b) => inMemory(b).catch(() => b))))
         setExtraImageUrls(blobs.map((b) => URL.createObjectURL(b)))
       }
     })()
@@ -511,25 +515,22 @@ export default function ExpenseEditor({
     onDone()
   }
 
-  /** The report to save into, made now when the choice is a new one. */
-  const targetReport = async (): Promise<SavedTo> => {
+  /** The report to save into, with the record itself when it is a new one still to be stored. */
+  const targetReport = async (): Promise<{ to: SavedTo; made?: Report }> => {
     const chosen = reportChoice || givenReportId || existing?.reportId
-    const known = chosen && chosen !== NEW_REPORT ? reports.find((r) => r.id === chosen) : undefined
-    if (known) return { id: known.id, name: known.name }
     if (chosen && chosen !== NEW_REPORT) {
-      // Not in the list read when the editor opened: read it now. An address
-      // can name a report that has since been deleted (Forward after a
-      // delete, a reopened tab), and an expense saved into it would belong
-      // to no report: never shown, and left out of the next restore.
+      // Read now, not taken from the list read when the editor opened. The
+      // report may have been deleted since (in another tab, or before Forward
+      // or a reopened tab came back here), and an expense saved into it would
+      // belong to no report: never shown, and left out of the next backup.
       const stored = await getReport(chosen)
-      if (stored) return { id: stored.id, name: stored.name }
+      if (stored) return { to: { id: stored.id, name: stored.name } }
     }
     // No report fits this receipt, or there are none yet. Its trip dates
     // are left blank, so the card and the timeline go by the receipts' own
     // dates until someone sets them.
     const report = makeReportFor(draft.date)
-    await saveReport(report)
-    return { id: report.id, name: report.name }
+    return { to: { id: report.id, name: report.name }, made: report }
   }
 
   /**
@@ -653,6 +654,9 @@ export default function ExpenseEditor({
       // after another tab/session replaced the image would silently revert
       // the expense back to the image that replacement just deleted.
       const latest = imageChanged || !existing ? existing : await getExpense(existing.id)
+      // Deleted in another tab while it was open here. Saving puts the expense
+      // back, so its receipt, still held by this screen, goes back with it.
+      const receiptGone = !!existing && !latest
       const previousImageId = latest?.imageId
       const previousExtraImageIds = latest?.extraImageIds ?? []
       // Three cases: untouched (keep imageId/extraImageIds as-is); replaced
@@ -664,7 +668,7 @@ export default function ExpenseEditor({
       let extraImageIds = previousExtraImageIds.length ? previousExtraImageIds : undefined
       const newImages: { id: string; blob: Blob }[] = []
       let staleImageIds: string[] = []
-      if (imageChanged) {
+      if (imageChanged || receiptGone) {
         staleImageIds = [previousImageId, ...previousExtraImageIds].filter((id): id is string => !!id)
         if (imageBlob) {
           imageId = newId()
@@ -681,7 +685,7 @@ export default function ExpenseEditor({
           extraImageIds = undefined
         }
       }
-      const target = await targetReport()
+      const { to: target, made } = await targetReport()
       // An expense keeps its place in its own report; moved or new, it goes
       // after the others there (position only breaks ties: see types.ts).
       const position =
@@ -703,7 +707,7 @@ export default function ExpenseEditor({
         createdAt: existing?.createdAt ?? Date.now(),
         personalAmount,
       }
-      await saveExpenseWithImage(expense, newImages, staleImageIds)
+      await saveExpenseWithImage(expense, newImages, staleImageIds, made)
       setDirty(false)
       setHasUnsavedWork(false)
       if (next === 'scan-next') onSavedScanNext?.(target)
@@ -716,7 +720,9 @@ export default function ExpenseEditor({
       setSaveError(
         (err as DOMException)?.name === 'QuotaExceededError'
           ? "Couldn't save — this device's storage is full. Free up space, or remove the photo and try again."
-          : "Couldn't save — something went wrong. Your details are still here; please try again.",
+          : isPrivateWindowError(err)
+            ? PRIVATE_WINDOW_MESSAGE
+            : "Couldn't save — something went wrong. Your details are still here; please try again.",
       )
     } finally {
       setSaving(false)

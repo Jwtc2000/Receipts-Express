@@ -127,9 +127,9 @@ export default function FirstRunNotice({ onOpenChange }: Props) {
         </h2>
         {knewOldName && (
           <p>
-            Your reports and receipts are all still here. An icon already on your Home Screen may
-            keep the old name and still works. Don't delete it to refresh it without a backup:
-            deleting it can erase your receipts.
+            Your reports and receipts are all still here. An old icon on your Home Screen still
+            works, so there is no need to replace it. If you do, back up first: deleting the icon can
+            delete its receipts.
           </p>
         )}
         {knewOldLicense && (
@@ -144,7 +144,7 @@ export default function FirstRunNotice({ onOpenChange }: Props) {
         </p>
         <p>
           It is a free, independent personal project, provided as is — not a system of record.
-          Browser storage can be cleared without warning, so export your reports as you go.
+          A browser can clear saved data, so export reports and save backups as you go.
         </p>
         {/* The consumer health data policy gets its own named link rather than
             being folded into "Privacy Policy": RCW 19.373.020(1)(b) and the

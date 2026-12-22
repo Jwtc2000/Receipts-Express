@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import ReportList from './components/ReportList'
 import ReportView from './components/ReportView'
-import ExpenseEditor from './components/ExpenseEditor'
+import ExpenseEditor, { type SavedTo } from './components/ExpenseEditor'
 import ImportScreen from './components/ImportScreen'
 import UndoToast, { type Toast } from './components/UndoToast'
 import { prefersReducedMotion } from './hooks/usePresence'
@@ -208,6 +208,16 @@ export default function App() {
   )
 
   /**
+   * A fresh editor. A receipt still waiting for an editor that never opened is
+   * let go: matched by its number alone, it was attached to whichever expense
+   * was opened next, in place of that expense's own photo.
+   */
+  const freshEditor = () => {
+    setPending(null)
+    setEditorKey((k) => k + 1)
+  }
+
+  /**
    * Open the camera for a receipt. Called straight from a tap, because a
    * browser opens a file picker only in answer to one; the picked file goes
    * to the editor that is showing when it arrives (see `pending`).
@@ -233,6 +243,16 @@ export default function App() {
       }),
     [notify],
   )
+
+  /** The saved expense gives way to a new one, for the next receipt. */
+  const nextReceipt = (reportId: string | undefined, savedTo: SavedTo) => {
+    const key = editorKey + 1
+    replace({ name: 'expense', reportId: reportId ? savedTo.id : undefined }, () => setEditorKey(key))
+    notify({ message: `Saved to ${savedTo.name}. Ready for the next receipt.` })
+  }
+  // A receipt taken with "Save and scan next" while the save itself failed. It
+  // waits for this expense to be saved, and then has the next editor.
+  const nextIsWaiting = pending !== null && pending.forKey === editorKey + 1
 
   const startScanFromHome = () => {
     const key = editorKey + 1
@@ -327,7 +347,10 @@ export default function App() {
         <ReportList
           key={dataVersion}
           onOpenReport={(reportId) => go({ name: 'report', reportId })}
-          onEditExpense={(reportId, expenseId) => go({ name: 'expense', reportId, expenseId })}
+          onEditExpense={(reportId, expenseId) => {
+            freshEditor()
+            go({ name: 'expense', reportId, expenseId })
+          }}
           onScan={startScanFromHome}
           onAddMany={() => openMany()}
         />
@@ -343,7 +366,7 @@ export default function App() {
           onOpenReport={(reportId) => up({ name: 'report', reportId })}
           onOpenExpense={(reportId, expenseId) => {
             batch.markSeen(expenseId)
-            setEditorKey((k) => k + 1)
+            freshEditor()
             go({ name: 'expense', reportId, expenseId })
           }}
           onUndo={(ids) => void undoBatch(ids)}
@@ -355,12 +378,12 @@ export default function App() {
           reportId={view.reportId}
           onBack={() => up({ name: 'reports' })}
           onAddExpense={() => {
-            setEditorKey((k) => k + 1)
+            freshEditor()
             go({ name: 'expense', reportId: view.reportId })
           }}
           onAddMany={() => openMany(view.reportId)}
           onEditExpense={(expenseId) => {
-            setEditorKey((k) => k + 1)
+            freshEditor()
             go({ name: 'expense', reportId: view.reportId, expenseId })
           }}
           onDeleted={(message, undo) => {
@@ -377,6 +400,11 @@ export default function App() {
           initialFile={pending && pending.forKey === editorKey ? pending.file : null}
           onInitialFileTaken={() => setPending(null)}
           onDone={(savedTo) => {
+            if (savedTo && nextIsWaiting) {
+              nextReceipt(view.reportId, savedTo)
+              return
+            }
+            setPending(null)
             // An expense started from the home screen goes back there, and
             // says which report it went into.
             if (!view.reportId && savedTo) {
@@ -391,12 +419,10 @@ export default function App() {
           }}
           // The camera opens on the tap itself, while the save runs: a browser
           // opens a picker only in answer to a tap, not after an await.
-          onScanNext={() => openCamera(editorKey + 1)}
-          onSavedScanNext={(savedTo) => {
-            const key = editorKey + 1
-            replace({ name: 'expense', reportId: view.reportId ? savedTo.id : undefined }, () => setEditorKey(key))
-            notify({ message: `Saved to ${savedTo.name}. Ready for the next receipt.` })
+          onScanNext={() => {
+            if (!nextIsWaiting) openCamera(editorKey + 1)
           }}
+          onSavedScanNext={(savedTo) => nextReceipt(view.reportId, savedTo)}
           onDeleted={(reportId, message, undo) => {
             leaveExpense({ name: 'report', reportId })
             notifyUndo(message, undo)

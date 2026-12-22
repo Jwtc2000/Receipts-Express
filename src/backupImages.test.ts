@@ -62,7 +62,7 @@ describe('backup with receipt images', () => {
       [],
     )
 
-    expect(await exportBackup()).toBe(true)
+    expect(await exportBackup()).toEqual({ unreadable: [] })
     const file = shareOrDownloadFile.mock.calls[0][0] as File
 
     // A different device: empty storage, same file.
@@ -80,5 +80,47 @@ describe('backup with receipt images', () => {
       expect(new Uint8Array(await restored!.blob.arrayBuffer())).toEqual(new Uint8Array(await page.blob.arrayBuffer()))
     }
     expect(await freshDb.getExpense('e1')).toMatchObject({ imageId: 'p1', extraImageIds: ['p2'] })
+  })
+
+  // One photo the browser had lost failed the whole backup, every time, so
+  // none of the other receipts could be saved off the device.
+  it('backs up everything else when one photo cannot be read, and says whose it is', async () => {
+    const db = await import('./db')
+    const { exportBackup, backupResult, lastBackupAt, validateBackup } = await import('./backup')
+    await db.saveReport({ id: 'r1', name: 'Trip', createdAt: 1 })
+    const expense = {
+      reportId: 'r1',
+      position: 0,
+      merchant: 'Cafe',
+      amount: 12,
+      currency: 'USD',
+      date: '2026-07-18',
+      category: 'Meals',
+      notes: '',
+      createdAt: 1,
+    }
+    await db.saveExpense({ ...expense, id: 'good', title: 'Taxi', imageId: 'i-good' })
+    await db.saveExpense({ ...expense, id: 'bad', title: 'Hotel', imageId: 'i-bad' })
+    await db.saveExpense({ ...expense, id: 'empty', title: 'Snack', imageId: 'i-empty' })
+    const stored = await db.readEverything()
+    vi.spyOn(db, 'readEverything').mockResolvedValueOnce({
+      ...stored,
+      images: [
+        { id: 'i-good', blob: new Blob(['photo'], { type: 'image/jpeg' }) },
+        { id: 'i-bad', blob: { size: 5 } as Blob }, // not a Blob: reading it fails
+        { id: 'i-empty', blob: new Blob([], { type: 'image/jpeg' }) },
+      ],
+    })
+
+    const done = await exportBackup()
+    expect(done && [...done.unreadable].sort()).toEqual(['Hotel', 'Snack'])
+    if (done) expect(backupResult(done)).toMatchObject({ ok: false, text: expect.stringContaining('"Hotel"') })
+    // Still due: this one is not a full copy.
+    expect(lastBackupAt()).toBeNull()
+
+    const plan = await validateBackup(shareOrDownloadFile.mock.calls[0][0] as File)
+    expect(plan.expenses).toHaveLength(3)
+    expect(plan.images.map((i) => i.id)).toEqual(['i-good'])
+    expect(plan.counts.missingImages).toBe(2)
   })
 })

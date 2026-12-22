@@ -17,8 +17,10 @@ import {
   todayIso,
   tripRange,
 } from '../types'
-import { listReports, listExpenses, saveReport } from '../db'
+import { isPrivateWindowError, listReports, listExpenses, saveReport } from '../db'
 import {
+  BACKED_UP_EVENT,
+  backupResult,
   exportBackup,
   validateBackup,
   commitBackup,
@@ -175,9 +177,11 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan, onAddM
     setSearchOpen((v) => !v)
   }
 
+  // Held while a new report saves: a double tap on Create made two.
+  const creatingRef = useRef(false)
   const createReport = async () => {
     const name = newName.trim()
-    if (!name) return
+    if (!name || creatingRef.current) return
     if ([newStartDate, newEndDate].some((d) => d && !isEntryDate(d))) {
       setNewDateError(ENTRY_YEAR_MESSAGE)
       return
@@ -200,7 +204,12 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan, onAddM
       ...(dailyMealAllowance ? { mealAllowanceCurrency: allowanceCurrency } : {}),
       ...(newReportProject ? { projectNumber: newReportProject } : {}),
     }
-    await saveReport(report)
+    creatingRef.current = true
+    try {
+      await saveReport(report)
+    } finally {
+      creatingRef.current = false
+    }
     setNewName('')
     setNewStartDate('')
     setNewEndDate('')
@@ -212,6 +221,13 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan, onAddM
     onOpenReport(report.id)
   }
 
+  // A backup can also be made from the reminder above the app (StorageWarning).
+  useEffect(() => {
+    const onBackedUp = () => setBackupTick((t) => t + 1)
+    window.addEventListener(BACKED_UP_EVENT, onBackedUp)
+    return () => window.removeEventListener(BACKED_UP_EVENT, onBackedUp)
+  }, [])
+
   const doBackup = async () => {
     setBackupBusy(true)
     setBackupNote(null)
@@ -221,7 +237,7 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan, onAddM
       // accepted the file, not that it was kept (see the caveat on
       // shareOrDownloadFile in share.ts). Saying "saved" would tell the user
       // they have a copy that may not exist.
-      if (done) setBackupNote({ text: 'Backup file created — check it saved', ok: true })
+      if (done) setBackupNote(backupResult(done))
     } catch (err) {
       // A library too large for the file format says so in its own words;
       // "try again" would be advice that cannot work.
@@ -291,7 +307,14 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan, onAddM
       await refresh()
     } catch (err) {
       setBackupNote({
-        text: err instanceof Error && err.message ? `Couldn't restore: ${err.message}` : "Couldn't restore — try again",
+        text:
+          (err as DOMException)?.name === 'QuotaExceededError'
+            ? "Couldn't restore: this device's storage is full. Nothing was changed. Free up space, then restore again."
+            : isPrivateWindowError(err)
+              ? "Couldn't restore: this looks like a private window, and Safari doesn't keep photos in one. Nothing was changed. Open Fareleaf in a normal window and restore there."
+              : err instanceof Error && err.message
+              ? `Couldn't restore: ${err.message}`
+              : "Couldn't restore — try again",
         ok: false,
       })
     } finally {
@@ -497,9 +520,10 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan, onAddM
                   off-device copy.
                 </p>
                 <p className="muted">
-                  As a browser-based app, that local storage isn't guaranteed to last — clearing
-                  site data, switching browsers or devices, or an OS storage cleanup can erase it
-                  permanently, with no server copy to restore from. Back up regularly.
+                  There is no copy on a server, so back up now and then. Clearing this site's data,
+                  deleting the app or changing devices can leave you without your receipts. A browser
+                  can also clear saved data to free up space or, in a Safari tab, after about a week
+                  without a visit.
                 </p>
                 <p>
                   <a
@@ -692,7 +716,6 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan, onAddM
             <section className={`backup-card${showWarning ? ' stale' : ''}`}>
               <div className="backup-info">
                 <h3>
-                  {showWarning && <Icon name="warning" size={16} />}
                   {showWarning ? 'Back up your receipts' : 'Backup'}
                 </h3>
                 {/* A live region rather than plain text: the result of a
@@ -706,7 +729,7 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan, onAddM
                   {last
                     ? `Last backup ${new Date(last).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
                     : hasData
-                      ? 'Never backed up — save a copy of your data'
+                      ? 'No backup yet. A backup file keeps a copy if you lose or change this device.'
                       : 'Backs up all reports and receipt photos to a file'}
                 </p>
                 {/* The result of a backup or a restore, on a line of its own
