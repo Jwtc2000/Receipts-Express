@@ -11,7 +11,7 @@ export interface Report {
   /**
    * Currency the allowance is in, as a three-letter code. Meals in another
    * currency are converted with `exchangeRates` before they are counted.
-   * Added in 1.29.0. Unset, as in every earlier report, the allowance is read
+   * Added in 1.31.0. Unset, as in every earlier report, the allowance is read
    * as being in whatever currency a day's meals are in.
    */
   mealAllowanceCurrency?: string

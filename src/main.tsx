@@ -4,13 +4,14 @@ import App from './App'
 import UpdateBanner from './components/UpdateBanner'
 import StorageWarning from './components/StorageWarning'
 import GlobalErrorToast from './components/GlobalErrorToast'
+import WelcomeGate from './components/WelcomeGate'
 import FirstRunNotice from './components/FirstRunNotice'
 import ErrorBoundary from './components/ErrorBoundary'
 import { DB_VERSION_CHANGE_EVENT } from './db'
 import './styles.css'
 import { applySeason } from './season'
 
-// The holiday look, by date, before the first paint (src/season.ts).
+// Holiday decorations, for those who turned them on, before the first paint (src/season.ts).
 applySeason()
 
 // StorageWarning requests durable storage (navigator.storage.persist) on mount
@@ -71,6 +72,8 @@ function Root() {
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <Root />
+    <WelcomeGate>
+      <Root />
+    </WelcomeGate>
   </React.StrictMode>,
 )

@@ -4,7 +4,7 @@
 
 Scan receipts, organize expense reports, and export polished PDFs — all in your browser, all on your device.
 
-**Live app: <https://jwtc2000.github.io/Receipts-Express/>**
+**Live app: <https://fareleaf.com/>** (receipts already saved at the original address, <https://jwtc2000.github.io/Receipts-Express/>, stay there: back up at one address and restore at the other to move them)
 
 Fareleaf, called Receipts Express before version 1.27.0, is a **Progressive Web App (PWA)**: it runs on iOS, Android, and desktop from a single codebase, can be installed to your home screen like a native app, and keeps working offline. No accounts, no servers — every receipt stays on your device.
 

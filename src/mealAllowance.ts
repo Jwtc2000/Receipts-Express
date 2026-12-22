@@ -36,7 +36,7 @@ function usdRate(currency: string, rates: Report['exchangeRates']): number | nul
  * it with the report's own rates. A day that needs a rate nobody has entered
  * gets no figure.
  *
- * Without it (every report from before 1.29.0) the allowance is read as being
+ * Without it (every report from before 1.31.0) the allowance is read as being
  * in whatever currency that day's meals are in, as it always was, so that an
  * update does not move the figures on a report already in progress. That only
  * works when they are all in one: a USD 12 breakfast and a EUR 40 dinner used

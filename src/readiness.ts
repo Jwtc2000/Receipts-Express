@@ -60,7 +60,7 @@ export function reportIssueLines(
     const list = [...unrated].sort().join(', ')
     lines.push(`${list} ${unrated.size === 1 ? 'has' : 'have'} no exchange rate, so the USD total leaves ${unrated.size === 1 ? 'it' : 'them'} out`)
   }
-  // A report from before 1.29.0: 60 is read as 60 of whatever a day's meals
+  // A report from before 1.31.0: 60 is read as 60 of whatever a day's meals
   // are in, so a trip abroad may be measured against the wrong allowance.
   if (
     report.dailyMealAllowance &&

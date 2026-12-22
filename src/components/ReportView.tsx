@@ -31,6 +31,7 @@ import Icon from './icons'
 import DrawerSection from './DrawerSection'
 import ProjectSelect from './ProjectSelect'
 import { HeaderPlanes } from './decorative'
+import { contrastText, dayColor, rgbToCss } from '../colors'
 
 interface Props {
   reportId: string
@@ -258,7 +259,7 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
     setTripStartDraft(report.startDate ?? '')
     setTripEndDraft(report.endDate ?? '')
     setMealAllowanceDraft(report.dailyMealAllowance ? String(report.dailyMealAllowance) : '')
-    // Blank for an allowance saved before 1.29.0, which has no currency and
+    // Blank for an allowance saved before 1.31.0, which has no currency and
     // keeps its reading until one is typed. A first allowance starts in USD.
     setAllowanceCurrencyDraft(report.mealAllowanceCurrency ?? (report.dailyMealAllowance ? '' : 'USD'))
     setTripDateError(null)
@@ -359,7 +360,7 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
   const issueLines = reportIssueLines(report, expenses)
   const details = [
     formatTripRange(range.start, range.end),
-    // An allowance from before 1.29.0 has no currency (see mealAllowance.ts),
+    // An allowance from before 1.31.0 has no currency (see mealAllowance.ts),
     // so it is shown as the plain number that was typed.
     report.dailyMealAllowance
       ? `Meals ${
@@ -764,7 +765,13 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
               return (
                 <Fragment key={expense.id}>
                   {dayNumber !== undefined && (
-                    <li className="day-divider">
+                    <li
+                      className="day-divider"
+                      style={{
+                        background: rgbToCss(dayColor(dayNumber)),
+                        color: rgbToCss(contrastText(dayColor(dayNumber))),
+                      }}
+                    >
                       <div className="day-divider-top">
                         <span className="day-divider-label">{dayLabel(dayNumber)}</span>
                         <span className="day-divider-date">{formatDate(expense.date)}</span>

@@ -40,6 +40,7 @@ import ProjectSelect from './ProjectSelect'
 import RestoreSheet from './RestoreSheet'
 import { ArrowDivider, HeaderPlanes, SeasonGreeting } from './decorative'
 import { LogoTitle } from './LogoTitle'
+import { applySeason, decorationsOn, setDecorations } from '../season'
 
 interface ReportSummary {
   report: Report
@@ -112,6 +113,7 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
   const [searchQuery, setSearchQuery] = useState('')
   const [profile, setProfile] = useState<Profile>(() => getProfile())
   const [newProject, setNewProject] = useState('')
+  const [decorations, setDecorationsShown] = useState(decorationsOn)
   const [newReportProject, setNewReportProject] = useState('')
   const restoreInput = useRef<HTMLInputElement>(null)
   // A checked backup file waiting on the person's answer in the restore sheet.
@@ -460,6 +462,28 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
 
               <ArrowDivider />
 
+              <DrawerSection title="Appearance">
+                <label className="toggle-row">
+                  <input
+                    type="checkbox"
+                    checked={decorations}
+                    onChange={(e) => {
+                      const on = e.target.checked
+                      setDecorations(on)
+                      applySeason(document, new Date(), on)
+                      setDecorationsShown(on)
+                    }}
+                  />
+                  Holiday decorations
+                </label>
+                <p className="muted">
+                  Lights, snow and a greeting on the app's screens from November 15 to January 6.
+                  Exported PDFs never show them.
+                </p>
+              </DrawerSection>
+
+              <ArrowDivider />
+
               <DrawerSection title="About">
                 <p>
                   Fareleaf scans your receipts with on-device OCR, organizes them into expense
@@ -474,16 +498,6 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
                   As a browser-based app, that local storage isn't guaranteed to last — clearing
                   site data, switching browsers or devices, or an OS storage cleanup can erase it
                   permanently, with no server copy to restore from. Back up regularly.
-                </p>
-                <p style={{ marginTop: '0.75rem' }}>
-                  <a
-                    className="drawer-link"
-                    href="./docs/pilot-deck.html"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    View Pilot Slide Deck
-                  </a>
                 </p>
                 <p>
                   <a
@@ -519,6 +533,17 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
                     Consumer Health Data Privacy Policy
                   </a>
                 </p>
+                <p>
+                  Free, with no ads. The code is public, so anyone can check what the app does.{' '}
+                  <a
+                    className="drawer-link"
+                    href="https://github.com/Jwtc2000/Receipts-Express"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    View the source code
+                  </a>
+                </p>
                 <p className="muted">Fareleaf was called Receipts Express before version 1.27.0.</p>
                 <p className="muted">
                   Version {__APP_VERSION__}{' '}
@@ -528,10 +553,6 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
             </div>
 
             <footer className="drawer-footer">
-              <p>
-                Independent personal project — no affiliation with, endorsement from, or approval
-                by FedEx or any employer.
-              </p>
               <p>Exported PDFs are your responsibility once saved or shared outside this app.</p>
             </footer>
           </aside>

@@ -148,7 +148,7 @@ function isValidReport(v: unknown): v is FileReport {
     (v.dailyMealAllowance === undefined ||
       v.dailyMealAllowance === null ||
       (isFiniteNumber(v.dailyMealAllowance) && v.dailyMealAllowance >= 0)) &&
-    // Added in 1.29.0.
+    // Added in 1.31.0.
     (v.mealAllowanceCurrency === undefined || typeof v.mealAllowanceCurrency === 'string') &&
     (v.projectNumber === undefined || typeof v.projectNumber === 'string') &&
     // Keyed by whatever an expense's currency field held, so only the rates

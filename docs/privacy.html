@@ -6,7 +6,7 @@
   <title>Fareleaf — Privacy Policy</title>
   <meta name="description" content="How Fareleaf handles your receipt data: entirely on your own device.">
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg">
-  <meta name="theme-color" content="#0f766e">
+  <meta name="theme-color" content="#14532d">
 
   <!--
     Deliberately self-contained: self-hosted fonts, inline styles, no external
@@ -39,16 +39,14 @@
       /* Mirrors the palette in src/styles.css */
       --font-display: 'Outfit Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-      --teal: #0f766e;
-      --purple: #7c3aed;
-      --orange: #ea580c;
-      --bg: #f8fafc;
+      --green: #166534;
+      --green-dark: #14532d;
+      --accent: #b45309;
+      --bg: #faf6ee;
       --card: #ffffff;
-      --text: #0f172a;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --header-gradient-a: #0f766e;
-      --header-gradient-b: #6d28d9;
+      --text: #1c2620;
+      --muted: #5c665f;
+      --border: #e6dfd1;
       --radius: 14px;
       --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 4px 12px rgba(15, 23, 42, 0.05);
     }
@@ -64,12 +62,8 @@
     }
 
     header.page-header {
-      background: linear-gradient(135deg, var(--header-gradient-a) 0%, var(--header-gradient-b) 100%);
+      background: var(--green-dark);
       color: #fff;
-      /* The teal end of the gradient contrasts white text more weakly than
-         the violet end — the shadow keeps the heading readable across the
-         whole band. Same value as .topbar in src/styles.css. */
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
       padding: calc(env(safe-area-inset-top, 0px) + 32px) 20px 32px;
       text-align: center;
     }
@@ -99,10 +93,8 @@
        inside the app, but they are also reached directly and from search,
        and a reader landing here would otherwise have no path to the app.
        The href is "../", so it resolves against wherever this copy of the
-       site is served from. White on the gradient clears the 4.5:1 minimum
-       at both ends — 5.5:1 over the teal, 7.1:1 over the violet — and the
-       12% white fill costs some of that, but the button sits mid-gradient,
-       where about 5:1 remains. */
+       site is served from. White on the green is 9:1, and the 12% white fill
+       costs only a little of that. */
     a.back-to-app {
       display: inline-flex;
       align-items: center;
@@ -133,7 +125,7 @@
     /* The same control again at the very end: this is a long document,
        and a reader who has scrolled to the footer should not have to
        scroll back to leave. Down here it sits on the page background, so
-       the header gradient becomes the button's own fill, and white text
+       the header's green becomes the button's own fill, and white text
        keeps the same margins as above. */
     .footer-return {
       text-align: center;
@@ -142,17 +134,16 @@
 
     a.back-to-app.at-end {
       border-color: transparent;
-      background: linear-gradient(135deg, var(--header-gradient-a) 0%, var(--header-gradient-b) 100%);
+      background: var(--green-dark);
       box-shadow: var(--shadow);
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
     }
 
     a.back-to-app.at-end:hover {
-      background: linear-gradient(135deg, #115e59 0%, #5b21b6 100%);
+      background: var(--green);
     }
 
     a.back-to-app.at-end:focus-visible {
-      outline-color: var(--purple);
+      outline-color: var(--accent);
     }
 
     main {
@@ -164,7 +155,7 @@
     .callout {
       background: var(--card);
       border: 1px solid var(--border);
-      border-left: 4px solid var(--teal);
+      border-left: 4px solid var(--green);
       border-radius: var(--radius);
       box-shadow: var(--shadow);
       padding: 18px 20px;
@@ -186,7 +177,7 @@
     }
 
     h2 .num {
-      color: var(--purple);
+      color: var(--accent);
       font-variant-numeric: tabular-nums;
       margin-right: 8px;
     }
@@ -194,7 +185,7 @@
     h3 {
       font-size: 0.95rem;
       margin: 18px 0 6px;
-      color: var(--teal);
+      color: var(--green);
     }
 
     p + p, p + ul, ul + p, p + table, table + p { margin-top: 12px; }
@@ -205,16 +196,15 @@
     code {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 0.85em;
-      background: #f1f5f9;
+      background: #f3ecdf;
       border: 1px solid var(--border);
       border-radius: 5px;
       padding: 1px 5px;
     }
 
-    a { color: var(--teal); }
-    /* Darker than var(--orange), which reaches only 3.4:1 on this background
-       — below the 4.5:1 body-text minimum. */
-    a:hover { color: #9a3412; }
+    a { color: var(--green); }
+    /* A step darker than var(--accent), so the change on hover shows. */
+    a:hover { color: #8a3d0a; }
 
     .muted { color: var(--muted); font-size: 0.9rem; }
 
@@ -237,7 +227,7 @@
       vertical-align: top;
     }
 
-    th { background: #f1f5f9; font-weight: 600; }
+    th { background: #f3ecdf; font-weight: 600; }
     tbody tr:last-child td { border-bottom: none; }
 
     footer.page-footer {
@@ -339,12 +329,13 @@
       </div>
 
       <h3>Browser local storage</h3>
-      <p>Five small values, and nothing else:</p>
+      <p>Six small values, and nothing else:</p>
       <ul>
         <li><code>br.profile</code> — the optional details you choose to print on exported PDFs: your name, employee ID, cost center, and project numbers. You type these yourself; they are never verified against anything or sent anywhere.</li>
         <li><code>br.lastBackupAt</code> — when you last exported a backup, so the app can remind you.</li>
         <li><code>br.backupWarningDismissedAt</code> and <code>br.storageWarningDismissedAt</code> — when you last dismissed a reminder, so it doesn't reappear immediately.</li>
         <li><code>br.termsAccepted</code> — the date you acknowledged the Terms of Use and this policy, and which version you saw, so the app doesn't ask again until something material changes.</li>
+        <li><code>br.holidayDecorations</code> — whether you turned on the holiday decorations in the menu. Absent unless you did.</li>
       </ul>
 
       <h3>Offline cache</h3>

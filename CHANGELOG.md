@@ -8,7 +8,7 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
-## [1.29.0] - 2026-12-22
+## [1.31.0] - 2026-12-22
 
 ### Changed
 - **The exported PDF has a new look, and says more.** It carries the Fareleaf
@@ -42,6 +42,42 @@ merge to `main` that changes app behavior gets a version bump and a tag.
 - Reports have an optional `mealAllowanceCurrency`. Every earlier backup still
   restores, and earlier versions can restore a backup made by this one, without
   the currency.
+
+## [1.30.0] - 2026-12-22
+
+### Added
+- Someone opening Fareleaf for the first time sees a welcome page with a sample
+  report and a "Try it" button, then the terms. Anyone who has used the app
+  before goes straight to their reports, as now.
+- A link to fareleaf.com shared in a message or a post shows a description and
+  a picture.
+
+## [1.29.0] - 2026-12-22
+
+### Added
+- A "Holiday decorations" switch in the menu, for the lights, snow and
+  greeting shown from November 15 to January 6. The choice stays on this
+  device and is not part of a backup.
+- A "View the source code" link in the menu.
+
+### Changed
+- One look all year: deep green and cream with a copper accent, in the app,
+  its icon and the policy pages. This replaces the teal-to-purple gradient
+  and the separate Thanksgiving and winter colors.
+- Holiday decorations are off unless you turn them on. Until now they
+  appeared by themselves.
+- Each day's header has its own color in the app again, and the exported PDF
+  uses the same six, chosen to go with the new look. No figure or label on a
+  report changes.
+- The privacy policy lists the new setting, `br.holidayDecorations`.
+
+### Removed
+- The pilot slide deck link and the no-affiliation note in the menu. The note
+  stays in the terms and the privacy policy.
+
+An icon already on a phone's home screen may keep the old colors. It still
+opens the app. On an iPhone, deleting it to add it again erases the receipts
+stored with it, so make a backup first and restore it afterwards.
 
 ## [1.28.0] - 2026-12-22
 

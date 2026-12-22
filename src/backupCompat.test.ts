@@ -54,7 +54,7 @@ const FIXTURES: Record<string, { sha256: string; expected: Expected }> = {
     sha256: '568f419833d76fd8c012a6d7dcb245c0e323cedfb20521cada4b17255c7579cb',
     expected: { reports: 2, expenses: 3, skippedExpenses: 0, unreadableAmounts: 0, clearedAllowances: 0, missingImages: 0, profile: true },
   },
-  'v1.29.0.json': {
+  'v1.31.0.json': {
     sha256: '935aa68a4a692854b4497a3a5dfe4e4d4a9af0bbf8f8d7e8a0a75dd74223563c',
     expected: { reports: 2, expenses: 3, skippedExpenses: 0, unreadableAmounts: 0, clearedAllowances: 0, missingImages: 0, profile: true },
   },

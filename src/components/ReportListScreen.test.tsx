@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { resetFakeIndexedDB } from '../test/idb-reset'
@@ -372,6 +374,40 @@ describe('the home menu', () => {
 
     fireEvent.click(within(menu).getByRole('button', { name: 'Remove project PRJ-EXAMPLE-1' }))
     expect(storedProfile().projects).toEqual(['PRJ-EXAMPLE-2'])
+  })
+
+  it('links to the source code, and has no pilot deck or employer note', async () => {
+    await renderList()
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
+    const menu = screen.getByRole('dialog', { name: 'Menu' })
+    expect(within(menu).getByRole('link', { name: 'View the source code' })).toHaveAttribute(
+      'href',
+      'https://github.com/Jwtc2000/Receipts-Express',
+    )
+    expect(menu).not.toHaveTextContent(/pilot|FedEx/i)
+    // Still said where it belongs.
+    const terms = readFileSync(resolve(process.cwd(), 'docs/terms.html'), 'utf-8')
+    expect(terms).toMatch(/no affiliation with, endorsement from, or approval by FedEx/)
+  })
+
+  it('shows the holiday decorations only once they are turned on', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 15, 12) })
+    try {
+      const { container } = await renderList()
+      expect(container.querySelector('.topbar-snow')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
+      const toggle = screen.getByRole('checkbox', { name: 'Holiday decorations' })
+      expect(toggle).not.toBeChecked()
+      fireEvent.click(toggle)
+      expect(toggle).toBeChecked()
+      expect(container.querySelector('.topbar-snow')).not.toBeNull()
+      expect(screen.getByText(/Happy holidays/)).toBeInTheDocument()
+      fireEvent.click(toggle)
+      expect(container.querySelector('.topbar-snow')).toBeNull()
+      expect(localStorage.getItem('br.holidayDecorations')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('shows the version the app was built as', async () => {
