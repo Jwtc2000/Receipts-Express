@@ -27,8 +27,9 @@ const commitHash = (() => {
 
 // frame-ancestors would be the real clickjacking defense, but it's ignored
 // entirely when a CSP is delivered via <meta> rather than an HTTP header
-// (per spec) — and GitHub Pages, this app's host, has no mechanism to send
-// custom response headers. base-uri/form-action are included anyway since
+// (per spec) — and GitHub Pages, one of this app's two hosts, has no mechanism
+// to send custom response headers. The other, Cloudflare, does: see
+// cloudflareFilesPlugin below. base-uri/form-action are included anyway since
 // they *are* meta-compatible and cost nothing for a single-page app with no
 // external forms; see SECURITY.md for the frame-ancestors gap itself.
 const CSP =
@@ -167,10 +168,39 @@ function copyStaticDocsPlugin(): Plugin {
   }
 }
 
+// The build served from the root of a domain is the one for fareleaf.com
+// (wrangler.jsonc); the GitHub Pages build sets BASE_PATH.
+const base = process.env.BASE_PATH ?? '/'
+
+// Two files Cloudflare reads and does not serve. The headers are the ones a
+// <meta> CSP cannot carry. The rewrite serves the app at /, which
+// "html_handling": "none" in wrangler.jsonc would otherwise answer with a 404.
+function cloudflareFilesPlugin(): Plugin {
+  return {
+    name: 'cloudflare-files',
+    apply: 'build',
+    generateBundle() {
+      if (base !== '/') return
+      this.emitFile({
+        type: 'asset',
+        fileName: '_headers',
+        source: [
+          '/*',
+          "  Content-Security-Policy: frame-ancestors 'none'",
+          '  X-Content-Type-Options: nosniff',
+          '  Referrer-Policy: no-referrer',
+          '',
+        ].join('\n'),
+      })
+      this.emitFile({ type: 'asset', fileName: '_redirects', source: '/ /index.html 200\n' })
+    },
+  }
+}
+
 export default defineConfig({
   // GitHub Pages serves a project site from /<repo>/ — the deploy workflow
   // sets BASE_PATH from the repo name; local dev/build stays at the root.
-  base: process.env.BASE_PATH ?? '/',
+  base,
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __COMMIT_HASH__: JSON.stringify(commitHash),
@@ -193,6 +223,7 @@ export default defineConfig({
   plugins: [
     cspPlugin(),
     copyStaticDocsPlugin(),
+    cloudflareFilesPlugin(),
     react(),
     VitePWA({
       registerType: 'prompt',
@@ -201,17 +232,15 @@ export default defineConfig({
         name: 'Fareleaf',
         short_name: 'Fareleaf',
         description: 'Scan receipts, organize expense reports, export polished PDFs.',
-        // The install identity, and the one field here that must never change.
-        // A browser uses `id` to decide whether an install it is looking at is
-        // the app it already has; edit it and every existing installation stops
-        // matching, so an update lands as a second, separate app sitting beside
-        // the first — with the original's IndexedDB data stranded in it, since
-        // this app stores everything on the device and has no server copy to
-        // restore from. It is resolved against the manifest's own URL, so this
-        // is written as the GitHub Pages project path the app actually deploys
-        // to. Renaming the repository would change that path; if that ever
-        // happens, the right move is to accept the mismatch, not to "fix" this.
-        id: '/Receipts-Express/',
+        // The install identity, and the one field here that must never change
+        // at an address people have installed from. A browser uses `id` to
+        // decide whether an install it is looking at is the app it already
+        // has; edit it and every existing installation stops matching, so an
+        // update lands as a second, separate app sitting beside the first.
+        // It is resolved against the manifest's own origin, so each address
+        // has its own: the GitHub Pages one is the project path it has always
+        // used, and fareleaf.com is the root of its domain.
+        id: base === '/' ? '/' : '/Receipts-Express/',
         categories: ['finance', 'productivity', 'utilities'],
         theme_color: '#0f766e',
         background_color: '#f8fafc',
