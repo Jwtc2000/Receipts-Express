@@ -8,7 +8,7 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
-## [1.34.0] - 2026-12-22
+## [1.35.0] - 2026-12-22
 
 ### Added
 - **Expenses that disappeared can be brought back.** Before 1.33.2, an expense
@@ -20,6 +20,42 @@ merge to `main` that changes app behavior gets a version bump and a tag.
   reports and expenses can be brought back and what is lost, before anything is
   written, and says it again afterwards. An expense already on this device is
   left alone if the file has lost its photo. Sound backups restore as before.
+
+## [1.34.0] - 2026-12-22
+
+### Added
+- **Receipts from abroad.** The scanner knows the words for a total in French,
+  Spanish, German, Italian, Portuguese and Dutch, months by name in those
+  languages, and amounts written like 1 284,60 or 1'048.50.
+- The currency is filled in when the receipt shows it (€, £, ¥, CHF and others).
+  When a foreign receipt doesn't, the app says to check it.
+- When a foreign receipt's date can be read two ways, such as 03/11/2026, the
+  app picks the likelier one and asks. After **Add many**, those receipts are
+  listed under "To check" with the other date.
+
+### Fixed
+- 03/11/2026 on a European receipt was saved as March 11 with nothing said.
+- With a total labelled "Importe" or "Summe", the cash handed over could be
+  taken for the total.
+- ¥1980 was read as 19.80.
+- Dates such as 14-Nov-2026 were not read at all.
+
+## [1.33.3] - 2026-12-22
+
+### Changed
+- **Calmer reminders to back up.** "This browser may erase your receipts" is now
+  "Save a copy of your receipts", with a button that makes the backup. It shows
+  only in Safari, and in other browsers on iPhone and iPad, where saved data can
+  be cleared after about a week away. It never shows in the Home Screen app, and
+  stays quiet for five days after a backup.
+- The Backup card, the first screen and the About menu say the same things in
+  plainer words. The terms have not changed, so nobody is asked to agree again.
+
+### Fixed
+- The reminder suggested moving to the Home Screen app without saying that it
+  starts empty. It now says to back up first and restore there.
+- The reminder stayed hidden in a Safari tab that had been promised lasting
+  storage. Safari does not say that promise covers the one-week rule.
 
 ## [1.33.2] - 2026-12-22
 

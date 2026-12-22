@@ -582,6 +582,9 @@ export async function commitBackup(plan: BackupPlan): Promise<CommitResult> {
   }
 }
 
+/** Fired on window after a backup is made, so every reminder on screen can drop away at once. */
+export const BACKED_UP_EVENT = 'br-backed-up'
+
 const LAST_BACKUP_KEY = 'br.lastBackupAt'
 const STALE_AFTER_MS = 7 * 24 * 60 * 60 * 1000
 const BACKUP_WARNING_DISMISSED_KEY = 'br.backupWarningDismissedAt'
@@ -696,6 +699,8 @@ export async function exportBackup(): Promise<false | { unreadable: string[] }> 
   if (unreadable.length === 0) {
     localStorage.setItem(LAST_BACKUP_KEY, String(Date.now()))
     localStorage.removeItem(BACKUP_WARNING_DISMISSED_KEY)
+    // Optional because the backup tests run without a browser window.
+    globalThis.dispatchEvent?.(new Event(BACKED_UP_EVENT))
   }
   return { unreadable }
 }
