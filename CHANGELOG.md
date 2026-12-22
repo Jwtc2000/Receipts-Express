@@ -30,7 +30,7 @@ merge to `main` that changes app behavior gets a version bump and a tag.
 - Escape cancels renaming a report instead of saving the new name.
 - Long report names, totals in several currencies and long Undo messages fit on
   small screens and with large text. The Undo button used to be pushed off the
-  edge.
+  edge, and Scan receipt and Add many were cut off.
 - The new report form scrolls on a phone held sideways.
 
 ## [1.34.0] - 2026-12-22

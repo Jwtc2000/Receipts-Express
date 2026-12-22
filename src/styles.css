@@ -536,6 +536,12 @@ body {
   left: 50%;
   translate: -50% 0;
   display: flex;
+  /* With large text the two don't fit side by side, and both ran off the
+     screen. They stack instead. */
+  flex-wrap: wrap;
+  justify-content: center;
+  width: max-content;
+  max-width: calc(100vw - 16px);
   gap: 10px;
 }
 
@@ -561,6 +567,12 @@ body {
   }
 }
 
+@media (max-width: 299px) {
+  .fab-pair .fab {
+    padding: 14px 8px;
+  }
+}
+
 @media (hover: hover) {
   .fab:hover {
     transform: translateY(-2px);
@@ -577,7 +589,8 @@ body {
 
 .content {
   flex: 1;
-  padding: 18px 16px 110px;
+  /* Room to scroll the last card clear of the floating buttons, stacked too. */
+  padding: 18px 16px max(110px, 6rem);
 }
 
 .muted {
