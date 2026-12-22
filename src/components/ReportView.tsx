@@ -18,7 +18,7 @@ import {
   tripRange,
   usdTotal,
 } from '../types'
-import { getReport, saveReport, listExpenses, deleteReport, getImage, snapshotReport, restoreSnapshot } from '../db'
+import { getReport, updateReport as updateStoredReport, listExpenses, deleteReport, getImage, snapshotReport, restoreSnapshot } from '../db'
 import { exportReportPdf } from '../pdf'
 import { exportReportCsv } from '../csv'
 import { expenseMatches } from '../search'
@@ -38,42 +38,29 @@ interface Props {
   reportId: string
   onBack: () => void
   onAddExpense: () => void
+  /** Choose many photos or files for this report. */
+  onAddMany?: () => void
   onEditExpense: (expenseId: string) => void
   /** The report was deleted; `undo` puts it back. */
   onDeleted: (message: string, undo: () => Promise<void>) => void
 }
 
-export default function ReportView({ reportId, onBack, onAddExpense, onEditExpense, onDeleted }: Props) {
+export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, onEditExpense, onDeleted }: Props) {
   const [report, setReport] = useState<Report | null>(null)
-  // The latest report, including changes whose write has not finished. Each
-  // save replaces the whole record, so two saves started from the same
+  // Each save replaces the whole record, so two saves started from the same
   // render (a rate and the meal allowance, both committed as the drawer
-  // closes) used to have the second write put the first one's field back.
-  // Saves now run one after another, each applied to the latest report.
-  const reportRef = useRef<Report | null>(null)
+  // closes) used to have the second write put the first one's field back, and
+  // a save here undid whatever another tab had changed. Saves run one after
+  // another, each applied to the report as it is stored at that moment.
   const saveChain = useRef<Promise<void>>(Promise.resolve())
-  useEffect(() => {
-    reportRef.current = report
-  }, [report])
   const updateReport = (change: (latest: Report) => Report | null): Promise<void> => {
     const run = async () => {
-      const latest = reportRef.current
-      if (!latest) return
-      const updated = change(latest)
-      if (!updated) return
-      reportRef.current = updated
-      setReport(updated)
-      try {
-        await saveReport(updated)
-      } catch (err) {
-        // Put back what is actually stored, so the screen does not show a
-        // change that was never saved and the same edit can be tried again.
-        if (reportRef.current === updated) {
-          reportRef.current = latest
-          setReport(latest)
-        }
-        throw err
-      }
+      // Shown only once it is stored, so a failed save leaves the screen as
+      // it was and the same edit can be tried again.
+      const stored = await updateStoredReport(reportId, change)
+      if (stored) setReport(stored)
+      // Deleted in another tab: there is nothing left to show.
+      else onBack()
     }
     const next = saveChain.current.then(run, run)
     saveChain.current = next.catch(() => {})
@@ -252,8 +239,15 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
     await updateReport((latest) => (name && name !== latest.name ? { ...latest, name } : null))
   }
 
-  const openMenu = () => {
-    if (!report) return
+  const openMenu = async () => {
+    // Read again: the fields save as a set when the menu closes, so filled from
+    // what this screen last read they put back whatever another tab changed.
+    const report = await getReport(reportId)
+    if (!report) {
+      onBack()
+      return
+    }
+    setReport(report)
     // A report may have no trip dates (they are optional since 1.25.0, and
     // the card then shows its receipts' dates), so a blank stays blank
     // rather than turning into today the moment the menu is closed.
@@ -742,7 +736,7 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
               <Icon name="camera" size={52} />
             </div>
             <h2>No expenses yet</h2>
-            <p className="muted">Scan your first receipt to get started.</p>
+            <p className="muted">Scan your first receipt, or tap Add many to choose photos you already have.</p>
           </div>
         ) : searching && visible.length === 0 ? (
           <div className="empty-state">
@@ -853,10 +847,16 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
           </ol>
         )}
 
-        <button className="fab" onClick={onAddExpense}>
-          <Icon name="plus" size={20} />
-          Add Expense
-        </button>
+        <div className="fab-pair">
+          <button className="fab" onClick={onAddExpense}>
+            <Icon name="plus" size={20} />
+            Add Expense
+          </button>
+          <button className="fab second" onClick={() => onAddMany?.()}>
+            <Icon name="image" size={20} />
+            Add many
+          </button>
+        </div>
       </main>
     </>
   )

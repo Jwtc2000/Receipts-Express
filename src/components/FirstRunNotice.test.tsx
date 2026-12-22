@@ -37,7 +37,7 @@ describe('FirstRunNotice', () => {
     render(<FirstRunNotice />)
 
     expect(screen.getByRole('dialog')).toHaveAccessibleName('Receipts Express is now Fareleaf')
-    expect(screen.getByText(/deleting it can erase your receipts/)).toBeInTheDocument()
+    expect(screen.getByText(/back up first: deleting the icon can delete its receipts/)).toBeInTheDocument()
   })
 
   it.each([

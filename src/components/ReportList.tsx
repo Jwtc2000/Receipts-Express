@@ -17,8 +17,10 @@ import {
   todayIso,
   tripRange,
 } from '../types'
-import { listReports, listExpenses, saveReport } from '../db'
+import { isPrivateWindowError, listReports, listExpenses, saveReport } from '../db'
 import {
+  BACKED_UP_EVENT,
+  backupResult,
   exportBackup,
   validateBackup,
   commitBackup,
@@ -56,6 +58,8 @@ interface Props {
   onEditExpense: (reportId: string, expenseId: string) => void
   /** Open the camera for a receipt that files itself by date. */
   onScan?: () => void
+  /** Choose many photos or files, each filed by its date. */
+  onAddMany?: () => void
 }
 
 /** Newest trip first; a report with no dates at all by when it was made. */
@@ -87,7 +91,7 @@ function lastAllowance(summaries: ReportSummary[]): { amount: string; currency: 
   }
 }
 
-export default function ReportList({ onOpenReport, onEditExpense, onScan }: Props) {
+export default function ReportList({ onOpenReport, onEditExpense, onScan, onAddMany }: Props) {
   const [summaries, setSummaries] = useState<ReportSummary[] | null>(null)
   const [allExpenses, setAllExpenses] = useState<Expense[]>([])
   const [reportNames, setReportNames] = useState<Map<string, string>>(new Map())
@@ -173,9 +177,11 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
     setSearchOpen((v) => !v)
   }
 
+  // Held while a new report saves: a double tap on Create made two.
+  const creatingRef = useRef(false)
   const createReport = async () => {
     const name = newName.trim()
-    if (!name) return
+    if (!name || creatingRef.current) return
     if ([newStartDate, newEndDate].some((d) => d && !isEntryDate(d))) {
       setNewDateError(ENTRY_YEAR_MESSAGE)
       return
@@ -198,7 +204,12 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
       ...(dailyMealAllowance ? { mealAllowanceCurrency: allowanceCurrency } : {}),
       ...(newReportProject ? { projectNumber: newReportProject } : {}),
     }
-    await saveReport(report)
+    creatingRef.current = true
+    try {
+      await saveReport(report)
+    } finally {
+      creatingRef.current = false
+    }
     setNewName('')
     setNewStartDate('')
     setNewEndDate('')
@@ -210,6 +221,13 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
     onOpenReport(report.id)
   }
 
+  // A backup can also be made from the reminder above the app (StorageWarning).
+  useEffect(() => {
+    const onBackedUp = () => setBackupTick((t) => t + 1)
+    window.addEventListener(BACKED_UP_EVENT, onBackedUp)
+    return () => window.removeEventListener(BACKED_UP_EVENT, onBackedUp)
+  }, [])
+
   const doBackup = async () => {
     setBackupBusy(true)
     setBackupNote(null)
@@ -219,7 +237,7 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
       // accepted the file, not that it was kept (see the caveat on
       // shareOrDownloadFile in share.ts). Saying "saved" would tell the user
       // they have a copy that may not exist.
-      if (done) setBackupNote({ text: 'Backup file created — check it saved', ok: true })
+      if (done) setBackupNote(backupResult(done))
     } catch (err) {
       // A library too large for the file format says so in its own words;
       // "try again" would be advice that cannot work.
@@ -289,7 +307,14 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
       await refresh()
     } catch (err) {
       setBackupNote({
-        text: err instanceof Error && err.message ? `Couldn't restore: ${err.message}` : "Couldn't restore — try again",
+        text:
+          (err as DOMException)?.name === 'QuotaExceededError'
+            ? "Couldn't restore: this device's storage is full. Nothing was changed. Free up space, then restore again."
+            : isPrivateWindowError(err)
+              ? "Couldn't restore: this looks like a private window, and Safari doesn't keep photos in one. Nothing was changed. Open Fareleaf in a normal window and restore there."
+              : err instanceof Error && err.message
+              ? `Couldn't restore: ${err.message}`
+              : "Couldn't restore — try again",
         ok: false,
       })
     } finally {
@@ -495,9 +520,10 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
                   off-device copy.
                 </p>
                 <p className="muted">
-                  As a browser-based app, that local storage isn't guaranteed to last — clearing
-                  site data, switching browsers or devices, or an OS storage cleanup can erase it
-                  permanently, with no server copy to restore from. Back up regularly.
+                  There is no copy on a server, so back up now and then. Clearing this site's data,
+                  deleting the app or changing devices can leave you without your receipts. A browser
+                  can also clear saved data to free up space or, in a Safari tab, after about a week
+                  without a visit.
                 </p>
                 <p>
                   <a
@@ -606,7 +632,8 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
             </div>
             <h2>No reports yet</h2>
             <p className="muted">
-              Scan a receipt and it starts a report for you, or make one first if you're about to travel.
+              Scan a receipt and it starts a report for you. Already have photos of them? Tap Add many and choose
+              them all at once.
             </p>
           </div>
         ) : (
@@ -689,7 +716,6 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
             <section className={`backup-card${showWarning ? ' stale' : ''}`}>
               <div className="backup-info">
                 <h3>
-                  {showWarning && <Icon name="warning" size={16} />}
                   {showWarning ? 'Back up your receipts' : 'Backup'}
                 </h3>
                 {/* A live region rather than plain text: the result of a
@@ -703,7 +729,7 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
                   {last
                     ? `Last backup ${new Date(last).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
                     : hasData
-                      ? 'Never backed up — save a copy of your data'
+                      ? 'No backup yet. A backup file keeps a copy if you lose or change this device.'
                       : 'Backs up all reports and receipt photos to a file'}
                 </p>
                 {/* The result of a backup or a restore, on a line of its own
@@ -868,10 +894,16 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
             // once and the receipt files itself into the report its date
             // falls in (filing.ts). It used to take a report first, then five
             // taps.
-            <button className="fab" onClick={() => onScan?.()}>
-              <Icon name="camera" size={20} />
-              Scan receipt
-            </button>
+            <div className="fab-pair">
+              <button className="fab" onClick={() => onScan?.()}>
+                <Icon name="camera" size={20} />
+                Scan receipt
+              </button>
+              <button className="fab second" onClick={() => onAddMany?.()}>
+                <Icon name="image" size={20} />
+                Add many
+              </button>
+            </div>
           ))}
       </main>
       {restorePlan && (

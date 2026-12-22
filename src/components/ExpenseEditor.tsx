@@ -1,25 +1,27 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Expense, Report } from '../types'
-import { CATEGORIES, CURRENCY_CODE_MESSAGE, ENTRY_YEAR_MESSAGE, isCurrencyCode, isEntryDate, isTimeOfDay, moneyDecimals, newId, roundMoney, todayIso } from '../types'
+import { CATEGORIES, CURRENCY_CODE_MESSAGE, ENTRY_YEAR_MESSAGE, formatDate, isCurrencyCode, isEntryDate, isTimeOfDay, moneyDecimals, newId, roundMoney, todayIso } from '../types'
 import {
   getExpense,
   getReport,
   saveExpenseWithImage,
   getImage,
+  inMemory,
+  isPrivateWindowError,
+  PRIVATE_WINDOW_MESSAGE,
   nextPosition,
   listReports,
   listAllExpenses,
-  saveReport,
   deleteExpense,
   snapshotExpense,
   restoreSnapshot,
 } from '../db'
-import { getProfile } from '../profile'
-import { pickReportFor, NEW_REPORT, newReportName } from '../filing'
+import { makeReportFor, pickReportFor, NEW_REPORT } from '../filing'
 import { useModal } from '../hooks/useModal'
-import { compressImage } from '../image'
 import { isPdfFile } from '../pdfDetect'
-import { extractReceipt, receiptFromText } from '../ocr'
+import { captureErrorMessage, categoryUsedAt, currencyUsedIn, openReceiptFile, readDetails, type CapturedFile } from '../capture'
+import type { ExtractedReceipt } from '../ocr'
+import { asksAboutDate } from '../receiptLocale'
 import { setHasUnsavedWork, isDiscardConfirmed, noteEdit } from '../unsavedWork'
 import Icon from './icons'
 import { HeaderPlanes } from './decorative'
@@ -92,32 +94,6 @@ const emptyDraft: Draft = {
   personalAmount: '',
 }
 
-/** The PDF reader itself could not be loaded, as opposed to the file being bad. */
-class PdfReaderUnavailable extends Error {
-  constructor() {
-    super('PDF reader unavailable')
-    this.name = 'PdfReaderUnavailable'
-  }
-}
-
-// What PDF.js calls a file it cannot open: encrypted, malformed, or empty.
-const BAD_PDF_ERRORS = new Set(['PasswordException', 'InvalidPDFException', 'MissingPDFException'])
-
-/**
- * The message for a receipt that could not be attached. A PDF failure used
- * to be blamed on the file every time, including when the cause was the PDF
- * reader failing to load, which no other file would have fixed.
- */
-function captureErrorMessage(err: unknown, isPdf: boolean): string {
-  const name = err instanceof Error ? err.name : ''
-  if (name === 'PdfTooManyPages' && err instanceof Error) return err.message
-  if (!isPdf) return "Couldn't process that photo — try again, or pick a different image."
-  if (BAD_PDF_ERRORS.has(name)) {
-    return "Couldn't read that PDF — it may be password-protected or corrupted. Try a different file."
-  }
-  return "Couldn't open the PDF reader. If you're offline, connect once so it can load, then try again. Photos still work."
-}
-
 export default function ExpenseEditor({
   reportId: givenReportId,
   expenseId,
@@ -185,6 +161,7 @@ export default function ExpenseEditor({
   const moreDetails = useRef<HTMLDetailsElement>(null)
   const personalAmountInput = useRef<HTMLInputElement>(null)
   const errorId = useId()
+  const dateQuestionId = useId()
   // Bumped on every pick; a still-in-flight pick whose generation no longer
   // matches when it resolves has been superseded by a newer one and must
   // not overwrite whatever the newer pick already applied.
@@ -204,6 +181,14 @@ export default function ExpenseEditor({
   // can arrive after the user has already entered the amount by hand. OCR
   // may fill a field in, but never over something the user put there.
   const typedRef = useRef(new Set<keyof Draft>())
+  // What the last scan said about the date and currency, for the questions
+  // under those fields.
+  const [scanned, setScanned] = useState<Partial<ExtractedReceipt>>({})
+  // The currency a scan read off the receipt, while the field still holds it.
+  // It outranks the one the report's other receipts are in.
+  const scannedCurrencyRef = useRef<string | null>(null)
+  const reportChoiceRef = useRef(reportChoice)
+  reportChoiceRef.current = reportChoice
   // Synchronous re-entry lock for save() — the `saving` state above only
   // takes effect after a render commits, which doesn't block two save()
   // calls dispatched within the same tick (e.g. a fast double-tap).
@@ -234,14 +219,16 @@ export default function ExpenseEditor({
       if (expense.imageId) {
         const img = await getImage(expense.imageId)
         if (img) {
-          setImageBlob(img.blob)
+          // Held in memory, so it can still be saved if another tab deletes
+          // the stored one (see inMemory).
+          setImageBlob(await inMemory(img.blob).catch(() => img.blob))
           setImageUrl(URL.createObjectURL(img.blob))
         }
       }
       if (expense.extraImageIds?.length) {
         const extras = await Promise.all(expense.extraImageIds.map((id) => getImage(id)))
         const blobs = extras.filter((img): img is NonNullable<typeof img> => !!img).map((img) => img.blob)
-        setExtraImageBlobs(blobs)
+        setExtraImageBlobs(await Promise.all(blobs.map((b) => inMemory(b).catch(() => b))))
         setExtraImageUrls(blobs.map((b) => URL.createObjectURL(b)))
       }
     })()
@@ -272,11 +259,8 @@ export default function ExpenseEditor({
   // so a trip abroad doesn't need the code typed on every one. Only until the
   // person types a currency themselves.
   useEffect(() => {
-    if (expenseId || typedRef.current.has('currency')) return
-    const latest = allExpenses
-      .filter((e) => e.reportId === reportChoice)
-      .reduce<Expense | null>((a, b) => (!a || b.createdAt > a.createdAt ? b : a), null)
-    const currency = latest?.currency.trim().toUpperCase()
+    if (expenseId || typedRef.current.has('currency') || scannedCurrencyRef.current) return
+    const currency = currencyUsedIn(allExpenses, reportChoice)
     if (currency && isCurrencyCode(currency)) setDraft((d) => ({ ...d, currency }))
   }, [reportChoice, allExpenses, expenseId])
 
@@ -292,14 +276,11 @@ export default function ExpenseEditor({
   }, [allExpenses])
 
   // The category last used at this merchant, until the person picks one.
-  const rememberedCategory = (merchant: string): string | null => {
-    const key = merchant.trim().toLowerCase()
-    if (!key) return null
-    const match = allExpensesRef.current
-      .filter((e) => e.id !== expenseId && e.merchant.trim().toLowerCase() === key)
-      .reduce<Expense | null>((a, b) => (!a || b.createdAt > a.createdAt ? b : a), null)
-    return match && (CATEGORIES as readonly string[]).includes(match.category) ? match.category : null
-  }
+  const rememberedCategory = (merchant: string): string | null =>
+    categoryUsedAt(
+      allExpensesRef.current.filter((e) => e.id !== expenseId),
+      merchant,
+    )
 
   // A receipt picked before the editor opened: the home screen's Scan button,
   // or "Save and scan next".
@@ -411,23 +392,9 @@ export default function ExpenseEditor({
     // malformed PDF, or canvas.toBlob returning null). Without this catch
     // the rejection was swallowed by the `void onImagePicked(...)` caller
     // and the freshly picked receipt vanished with no message.
-    let pages: Blob[]
-    let pdfText = ''
-    let pdfPagesWithoutText = 0
+    let captured: CapturedFile
     try {
-      if (isPdfFile(file)) {
-        // Loaded on demand so the PDF.js engine — sizeable — never ships to
-        // someone who only ever attaches photos.
-        let readPdfReceipt: (typeof import('../pdfReceipt'))['readPdfReceipt']
-        try {
-          ;({ readPdfReceipt } = await import('../pdfReceipt'))
-        } catch {
-          throw new PdfReaderUnavailable()
-        }
-        ;({ pages, text: pdfText, pagesWithoutText: pdfPagesWithoutText } = await readPdfReceipt(file))
-      } else {
-        pages = [await compressImage(file)]
-      }
+      captured = await openReceiptFile(file)
     } catch (err) {
       if (gen !== pickGenRef.current) return
       // Nothing was attached, so only earlier edits still count.
@@ -437,7 +404,7 @@ export default function ExpenseEditor({
       return
     }
     if (gen !== pickGenRef.current) return
-    const [firstPage, ...restPages] = pages
+    const [firstPage, ...restPages] = captured.pages
     setDirty(true)
     noteEdit()
     setImageBlob(firstPage)
@@ -456,24 +423,28 @@ export default function ExpenseEditor({
     // even though OCR (below) is still running in the background.
     setPicking(false)
 
-    // Auto-extract details: from a PDF's own text when every page has usable
-    // text, which is exact; otherwise with on-device OCR, which reads further
-    // pages of a scanned PDF only until it finds a total. A PDF with some
-    // pages that are only pictures goes to OCR whole: the total may be on a
-    // picture page, and the text pages alone would give a wrong one.
+    // Auto-extract details: exact from a PDF's own text, a guess from OCR.
     const scan = ++scanGenRef.current
-    const fromText = pdfText && pdfPagesWithoutText === 0 ? receiptFromText(pdfText) : null
-    setReadFromText(!!fromText)
+    setReadFromText(!!captured.fromText)
+    setScanned({})
     setScanState('scanning')
     setScanPct(0)
     try {
-      const extracted = fromText ?? (await extractReceipt(pages, setScanPct))
+      const extracted = await readDetails(captured, setScanPct)
       if (scan !== scanGenRef.current) return
       // OCR is a guess. It fills a field only when the user has not typed in
       // it, and, when an existing expense is being edited, only when that
       // field is empty: replacing the photo on a saved expense must not
       // replace the amount and date that were saved with it.
       const typed = typedRef.current
+      setScanned(extracted)
+      const fillCurrency = !expenseId && !typed.has('currency')
+      const hadScannedCurrency = scannedCurrencyRef.current !== null
+      if (fillCurrency) scannedCurrencyRef.current = extracted.currency ?? null
+      // A replacement receipt that doesn't say must not keep the first one's.
+      const currency =
+        extracted.currency ??
+        (hadScannedCurrency ? (currencyUsedIn(allExpensesRef.current, reportChoiceRef.current) ?? 'USD') : null)
       // `expenseId`, not `existing`: this handler closed over `existing` when
       // the file was picked, which can be before the saved expense finished
       // loading, and would then treat a saved expense as a new one.
@@ -492,7 +463,10 @@ export default function ExpenseEditor({
         merchant: extracted.merchant && mayFill('merchant', d.merchant) ? extracted.merchant : d.merchant,
         title: fillTitle && extracted.merchant ? extracted.merchant : d.title,
         amount:
-          extracted.total !== undefined && mayFill('amount', d.amount) ? extracted.total.toFixed(2) : d.amount,
+          extracted.total !== undefined && mayFill('amount', d.amount)
+            ? extracted.total.toFixed(moneyDecimals(fillCurrency && currency ? currency : d.currency))
+            : d.amount,
+        currency: fillCurrency && currency ? currency : d.currency,
         date: extracted.date && mayFill('date', d.date) ? extracted.date : d.date,
         time: extracted.time && mayFill('time', d.time) ? extracted.time : d.time,
         category:
@@ -533,6 +507,7 @@ export default function ExpenseEditor({
       return null
     })
     setScanState('idle')
+    setScanned({})
   }
 
   const handleBack = () => {
@@ -542,33 +517,22 @@ export default function ExpenseEditor({
     onDone()
   }
 
-  /** The report to save into, made now when the choice is a new one. */
-  const targetReport = async (): Promise<SavedTo> => {
+  /** The report to save into, with the record itself when it is a new one still to be stored. */
+  const targetReport = async (): Promise<{ to: SavedTo; made?: Report }> => {
     const chosen = reportChoice || givenReportId || existing?.reportId
-    const known = chosen && chosen !== NEW_REPORT ? reports.find((r) => r.id === chosen) : undefined
-    if (known) return { id: known.id, name: known.name }
     if (chosen && chosen !== NEW_REPORT) {
-      // Not in the list read when the editor opened: read it now. An address
-      // can name a report that has since been deleted (Forward after a
-      // delete, a reopened tab), and an expense saved into it would belong
-      // to no report: never shown, and left out of the next restore.
+      // Read now, not taken from the list read when the editor opened. The
+      // report may have been deleted since (in another tab, or before Forward
+      // or a reopened tab came back here), and an expense saved into it would
+      // belong to no report: never shown, and left out of the next backup.
       const stored = await getReport(chosen)
-      if (stored) return { id: stored.id, name: stored.name }
+      if (stored) return { to: { id: stored.id, name: stored.name } }
     }
     // No report fits this receipt, or there are none yet. Its trip dates
     // are left blank, so the card and the timeline go by the receipts' own
     // dates until someone sets them.
-    const profile = getProfile()
-    const report: Report = {
-      id: newId(),
-      name: newReportName(draft.date || todayIso()),
-      createdAt: Date.now(),
-      startDate: '',
-      endDate: '',
-      ...(profile.projectNumber ? { projectNumber: profile.projectNumber } : {}),
-    }
-    await saveReport(report)
-    return { id: report.id, name: report.name }
+    const report = makeReportFor(draft.date)
+    return { to: { id: report.id, name: report.name }, made: report }
   }
 
   /**
@@ -707,6 +671,9 @@ export default function ExpenseEditor({
       // after another tab/session replaced the image would silently revert
       // the expense back to the image that replacement just deleted.
       const latest = imageChanged || !existing ? existing : await getExpense(existing.id)
+      // Deleted in another tab while it was open here. Saving puts the expense
+      // back, so its receipt, still held by this screen, goes back with it.
+      const receiptGone = !!existing && !latest
       const previousImageId = latest?.imageId
       const previousExtraImageIds = latest?.extraImageIds ?? []
       // Three cases: untouched (keep imageId/extraImageIds as-is); replaced
@@ -718,7 +685,7 @@ export default function ExpenseEditor({
       let extraImageIds = previousExtraImageIds.length ? previousExtraImageIds : undefined
       const newImages: { id: string; blob: Blob }[] = []
       let staleImageIds: string[] = []
-      if (imageChanged) {
+      if (imageChanged || receiptGone) {
         staleImageIds = [previousImageId, ...previousExtraImageIds].filter((id): id is string => !!id)
         if (imageBlob) {
           imageId = newId()
@@ -735,7 +702,7 @@ export default function ExpenseEditor({
           extraImageIds = undefined
         }
       }
-      const target = await targetReport()
+      const { to: target, made } = await targetReport()
       // An expense keeps its place in its own report; moved or new, it goes
       // after the others there (position only breaks ties: see types.ts).
       const position =
@@ -757,7 +724,7 @@ export default function ExpenseEditor({
         createdAt: existing?.createdAt ?? Date.now(),
         personalAmount,
       }
-      await saveExpenseWithImage(expense, newImages, staleImageIds)
+      await saveExpenseWithImage(expense, newImages, staleImageIds, made)
       setDirty(false)
       setHasUnsavedWork(false)
       if (next === 'scan-next') onSavedScanNext?.(target)
@@ -770,7 +737,9 @@ export default function ExpenseEditor({
       setSaveError(
         (err as DOMException)?.name === 'QuotaExceededError'
           ? "Couldn't save — this device's storage is full. Free up space, or remove the photo and try again."
-          : "Couldn't save — something went wrong. Your details are still here; please try again.",
+          : isPrivateWindowError(err)
+            ? PRIVATE_WINDOW_MESSAGE
+            : "Couldn't save — something went wrong. Your details are still here; please try again.",
       )
     } finally {
       setSaving(false)
@@ -792,6 +761,22 @@ export default function ExpenseEditor({
       () => restoreSnapshot(snapshot),
     )
   }
+
+  // 03/11/2026 is March 11 or 3 November. Asked while the field holds one of
+  // the two, so a date typed by hand ends the question.
+  const dateChoices =
+    scanned.date && scanned.otherDate && asksAboutDate(scanned, draft.currency)
+      ? [scanned.date, scanned.otherDate]
+      : []
+  const askDate = dateChoices.includes(draft.date)
+  const chooseDate = (date: string) => {
+    set({ date })
+    // Filed by its date, as after the scan, unless a report was picked.
+    if (!expenseId && !givenReportId && !reportTouchedRef.current) {
+      setReportChoice(pickReportFor(reportsRef.current, allExpensesRef.current, date))
+    }
+  }
+  const askCurrency = !expenseId && scanned.isForeign && !scanned.currency && !typedRef.current.has('currency')
 
   const reportOptions = reports.filter((r) => !r.filedAt || r.id === reportChoice || r.id === existing?.reportId)
   // The report picker shows for a receipt scanned from the home screen, and
@@ -1013,6 +998,11 @@ export default function ExpenseEditor({
                   ))}
                 </div>
               )}
+              {askCurrency && (
+                <p className="scan-question" role="status">
+                  Couldn't tell the currency from this receipt. Check that it's right.
+                </p>
+              )}
               <label className="field">
                 <span>Date</span>
                 <input
@@ -1035,6 +1025,24 @@ export default function ExpenseEditor({
                   onChange={(e) => set({ time: e.target.value })}
                 />
               </label>
+              {askDate && (
+                <div className="scan-question" role="group" aria-labelledby={dateQuestionId}>
+                  <span id={dateQuestionId}>The day and month could be either way round. Which is it?</span>
+                  <div className="currency-chips">
+                    {dateChoices.map((date) => (
+                      <button
+                        key={date}
+                        type="button"
+                        className="currency-chip"
+                        aria-pressed={draft.date === date}
+                        onClick={() => chooseDate(date)}
+                      >
+                        {formatDate(date)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <label className="field span-2">
                 <span>Merchant</span>
                 <input

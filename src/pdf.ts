@@ -392,9 +392,15 @@ export async function exportReportPdf(report: Report, expenses: Expense[]): Prom
       const detailsTop = isLastPage ? PAGE_H - 160 : PAGE_H - FOOTER_H + 16
       const imgArea = { x: MARGIN, y: 46, w: CONTENT_W, h: detailsTop - 46 - 16 }
       const stored = pageImageIds[p] ? await getImage(pageImageIds[p]) : undefined
-      if (stored) {
-        const dataUrl = await blobToDataURL(stored.blob)
-        const dim = await imageDimensions(dataUrl)
+      // A photo the browser can no longer read gets a page that says so. It
+      // used to fail the whole export, and every other receipt with it.
+      const picture = stored
+        ? await blobToDataURL(stored.blob)
+            .then(async (dataUrl) => ({ dataUrl, dim: await imageDimensions(dataUrl) }))
+            .catch(() => null)
+        : null
+      if (picture) {
+        const { dataUrl, dim } = picture
         // Scale to fit entirely within the available area — never crop —
         // shrinking the larger dimension down as needed so tall receipts
         // and wide ones both stay fully visible.
@@ -407,7 +413,7 @@ export async function exportReportPdf(report: Report, expenses: Expense[]): Prom
         const centerY = imgArea.y + imgArea.h / 2 - 24
         drawNoReceiptIcon(doc, centerX, centerY, 36)
         setType('normal', 12, MUTED)
-        doc.text('No receipt image', centerX, centerY + 56, { align: 'center' })
+        doc.text(stored ? "This receipt's photo could not be read" : 'No receipt image', centerX, centerY + 56, { align: 'center' })
       }
 
       if (!isLastPage) continue

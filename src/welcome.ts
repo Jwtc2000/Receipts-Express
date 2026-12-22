@@ -2,7 +2,7 @@ import { listReports } from './db'
 import { readAcceptance } from './terms'
 
 /** Opened from its own icon rather than in a browser tab. */
-function isInstalled(): boolean {
+export function isInstalled(): boolean {
   return (
     window.matchMedia?.('(display-mode: standalone)').matches ||
     // iOS Safari says so here rather than via display-mode.
