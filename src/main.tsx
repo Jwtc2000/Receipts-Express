@@ -11,7 +11,7 @@ import { DB_VERSION_CHANGE_EVENT } from './db'
 import './styles.css'
 import { applySeason } from './season'
 
-// The holiday look, by date, before the first paint (src/season.ts).
+// Holiday decorations, for those who turned them on, before the first paint (src/season.ts).
 applySeason()
 
 // StorageWarning requests durable storage (navigator.storage.persist) on mount

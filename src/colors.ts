@@ -1,38 +1,27 @@
 export type Rgb = [number, number, number]
 
-/** The app's brand gradient endpoints, used for the header background and
- * as the basis for the day-banner color sequence. Teal-700 (#0f766e, also
- * the app icon and the manifest theme_color) to violet-700 (#6d28d9, the
- * --purple-dark token in styles.css) — far enough apart in hue that six
- * distinguishable day colors fall out of the interpolation below, and both
- * dark enough that white text clears WCAG AA across the whole sweep. */
-export const HEADER_GRADIENT_A: Rgb = [15, 118, 110]
-export const HEADER_GRADIENT_B: Rgb = [109, 40, 217]
-
-const DAY_COLOR_STEPS = 6
-
-function lerp(a: number, b: number, t: number): number {
-  return Math.round(a + (b - a) * t)
-}
+/** Fareleaf's deep green, #14532d: the header, the app icon, the manifest's
+ * theme_color and --green-dark in styles.css. White on it is 9:1. */
+export const BRAND_GREEN: Rgb = [20, 83, 45]
 
 /**
- * A distinct color for each day of a trip, so Day 1, Day 2, … are visually
- * distinguishable at a glance. Colors are sampled along the same A→B
- * gradient as the header (Day 1 = A, Day `DAY_COLOR_STEPS` = B), so the
- * palette reads as one consistent brand — and cycle for longer trips.
- * Used identically by the in-app timeline and the PDF export, so the two
- * agree on which color a given day gets, except in the holiday season, when
- * the app's banners take the season's colors instead (season.ts bannerColor)
- * and the PDF keeps these.
+ * One colour per day of a trip, muted to sit with the green, cream and copper
+ * and each dark enough for white text (6.6:1 or more). None is red, which
+ * would read as a warning about the day.
  */
+export const DAY_COLORS: readonly Rgb[] = [
+  BRAND_GREEN,
+  [39, 80, 107], // slate blue #27506b
+  [146, 69, 12], // copper #92450c
+  [106, 52, 80], // plum #6a3450
+  [31, 101, 96], // pine #1f6560
+  [92, 97, 22], // olive #5c6116
+]
+
+/** The header colour for a day of a trip, the same in the app and the PDF. Longer trips cycle. */
 export function dayColor(dayNumber: number): Rgb {
-  const step = (((dayNumber - 1) % DAY_COLOR_STEPS) + DAY_COLOR_STEPS) % DAY_COLOR_STEPS
-  const t = step / (DAY_COLOR_STEPS - 1)
-  return [
-    lerp(HEADER_GRADIENT_A[0], HEADER_GRADIENT_B[0], t),
-    lerp(HEADER_GRADIENT_A[1], HEADER_GRADIENT_B[1], t),
-    lerp(HEADER_GRADIENT_A[2], HEADER_GRADIENT_B[2], t),
-  ]
+  const n = DAY_COLORS.length
+  return DAY_COLORS[(((dayNumber - 1) % n) + n) % n]
 }
 
 function relativeLuminance([r, g, b]: Rgb): number {
@@ -45,8 +34,7 @@ function relativeLuminance([r, g, b]: Rgb): number {
 
 /**
  * Black or white, whichever gives better WCAG contrast against the given
- * background — so every color in the day-banner sequence (and the header
- * gradient) stays readable, not just the two brand-color endpoints.
+ * background — so every day banner stays readable.
  */
 export function contrastText(background: Rgb): Rgb {
   const bgLuminance = relativeLuminance(background)

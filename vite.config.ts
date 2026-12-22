@@ -92,8 +92,8 @@ function cspPlugin(): Plugin {
   }
 }
 
-// Standalone pages under docs/ — the pilot slide deck, and the privacy and
-// terms pages — are linked from the app's About drawer, but Vite's build only
+// Standalone pages under docs/ — the pilot slide deck (linked from the README), and
+// the privacy and terms pages (linked from the app's About drawer) — but Vite's build only
 // ever outputs the app itself, so docs/ and the repo-root assets/ screenshots
 // the deck references aren't part of the bundle and the links 404 once
 // deployed. Copy just what those pages need into dist/ so they resolve the
@@ -242,8 +242,8 @@ export default defineConfig({
         // used, and fareleaf.com is the root of its domain.
         id: base === '/' ? '/' : '/Receipts-Express/',
         categories: ['finance', 'productivity', 'utilities'],
-        theme_color: '#0f766e',
-        background_color: '#f8fafc',
+        theme_color: '#14532d',
+        background_color: '#faf6ee',
         display: 'standalone',
         // No orientation lock: an installed app that refuses to turn is a
         // problem for anyone whose device is mounted sideways (WCAG 1.3.4).
