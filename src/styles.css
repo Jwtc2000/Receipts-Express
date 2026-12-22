@@ -1,29 +1,21 @@
 :root {
-  --teal: #0f766e;
-  --teal-dark: #115e59;
-  --teal-light: #ccfbf1;
-  --purple: #7c3aed;
-  --purple-dark: #6d28d9;
-  --purple-light: #ede9fe;
-  --orange: #ea580c;
-  --orange-light: #ffedd5;
-  /* --orange is a fill and border color only: it reaches 3.6:1 on white and
-     3.1:1 on --orange-light, so it fails WCAG AA for body text on either.
-     --orange-text is the same hue darkened to 7.3:1 on white and 6.4:1 on
-     --orange-light — use it anywhere the color lands on glyphs. */
-  --orange-text: #9a3412;
-  --bg: #f8fafc;
+  /* One palette all year: deep green and cream, with one copper accent.
+     src/colors.test.ts checks every pairing below for WCAG AA. */
+  --green: #166534; /* buttons, links, selected things */
+  --green-dark: #14532d; /* the header, amounts; also src/colors.ts BRAND_GREEN */
+  --green-light: #e6f0e8;
+  --accent: #b45309; /* 5.0:1 on white, 4.7:1 on --bg; focus rings and "look here" */
+  --accent-light: #fbeed9;
+  /* The accent on its own light fill is 4.4:1, just short for text. */
+  --accent-text: #8a3d0a;
+  --bg: #faf6ee;
   --card: #ffffff;
-  --text: #0f172a;
-  --muted: #64748b;
-  --border: #e2e8f0;
-  /* slate-500: 4.8:1 on white, so form fields meet the 3:1 for UI edges. */
-  --field-border: #64748b;
+  --text: #1c2620;
+  --muted: #5c665f;
+  --border: #e6dfd1;
+  /* 4.5:1 on white, so form fields meet the 3:1 for UI edges. */
+  --field-border: #6f7a72;
   --danger: #dc2626;
-  /* Header gradient — see src/colors.ts (HEADER_GRADIENT_A/B), shared with
-     the day-banner color sequence and the PDF export. */
-  --header-gradient-a: #0f766e;
-  --header-gradient-b: #6d28d9;
   --radius: 14px;
   --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 4px 12px rgba(15, 23, 42, 0.05);
   /* A card that is pointed at lifts a little further off the page. */
@@ -44,11 +36,11 @@
 }
 
 /* One visible keyboard focus ring for every control. The browser default is
-   a thin ring that all but disappears on the gradient header and the teal
-   buttons; this one is 2px with a gap, purple on the page and white on the
+   a thin ring that all but disappears on the green header and the green
+   buttons; this one is 2px with a gap, copper on the page and white on the
    header. Mouse and touch focus (not :focus-visible) still draw nothing. */
 :focus-visible {
-  outline: 2px solid var(--purple);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -59,8 +51,8 @@
 
 .fab:focus-visible {
   box-shadow:
-    0 0 0 4px var(--purple),
-    0 6px 20px rgba(109, 40, 217, 0.35);
+    0 0 0 4px var(--accent),
+    0 6px 20px rgba(20, 83, 45, 0.35);
 }
 
 /* The page's canvas, behind the body, takes the header's colour. iPhone Duo
@@ -73,7 +65,7 @@
    page never shows the canvas behind its own content. */
 html {
   height: 100%;
-  background: var(--header-gradient-b);
+  background: var(--green-dark);
 }
 
 body {
@@ -129,14 +121,10 @@ body {
   gap: 4px;
   padding: calc(env(safe-area-inset-top, 0px) + 10px) max(12px, env(safe-area-inset-right, 0px)) 10px
     max(12px, env(safe-area-inset-left, 0px));
-  background: linear-gradient(135deg, var(--header-gradient-a) 0%, var(--header-gradient-b) 100%);
+  background: var(--green-dark);
   color: #fff;
-  /* White text clears AA against the gradient itself at both ends now that
-     the sweep runs teal-700 to violet-700. The shadow stays for the
-     .topbar-plane glyphs, which drift behind the text as white at 0.32
-     opacity and lighten whatever they pass over — over the teal end that
-     composite lands near 3:1, so the shadow is what keeps the title
-     readable as a plane passes under it. */
+  /* White on the green is 9:1. The shadow is for the .topbar-plane glyphs,
+     which drift behind the text and lighten whatever they pass over. */
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
@@ -431,24 +419,24 @@ body {
   cursor: default;
 }
 
-/* Filled teal by default. It used to be white with teal text, and only
-   turned teal inside .content and .form-actions, so a primary button on a
+/* Filled green by default. It used to be white with coloured text, and only
+   turned solid inside .content and .form-actions, so a primary button on a
    white card (the consent gate's "I Agree", the update banner's Refresh,
    the drawer's Add) had no visible shape at all. White is now the exception,
-   for the teal top bar it was designed for. */
+   for the green top bar it was designed for. */
 .btn.primary {
-  background: var(--teal);
+  background: var(--green);
   color: #fff;
 }
 
 .topbar .btn.primary {
   background: #fff;
-  color: var(--teal-dark);
+  color: var(--green-dark);
 }
 
 .btn.ghost {
   background: transparent;
-  color: var(--teal-dark);
+  color: var(--green-dark);
   border: 1px solid var(--border);
   background: var(--card);
 }
@@ -526,14 +514,14 @@ body {
   align-items: center;
   gap: 8px;
   white-space: nowrap;
-  background: linear-gradient(135deg, var(--teal) 0%, var(--purple) 100%);
+  background: var(--green);
   color: #fff;
   border: none;
   border-radius: 999px;
   font-size: 1rem;
   font-weight: 700;
   padding: 14px 26px;
-  box-shadow: 0 6px 20px rgba(109, 40, 217, 0.35);
+  box-shadow: 0 6px 20px rgba(20, 83, 45, 0.35);
   cursor: pointer;
   transition:
     transform 0.2s var(--ease-out),
@@ -543,7 +531,7 @@ body {
 @media (hover: hover) {
   .fab:hover {
     transform: translateY(-2px);
-    box-shadow: 0 10px 28px rgba(109, 40, 217, 0.42);
+    box-shadow: 0 10px 28px rgba(20, 83, 45, 0.42);
   }
 }
 
@@ -575,7 +563,7 @@ body {
 }
 
 .empty-icon {
-  color: #c4b5fd;
+  color: #9dbfa8;
   margin-bottom: 12px;
 }
 
@@ -637,7 +625,7 @@ body {
 /* The button now fills the card edge to edge, so the ring is drawn just
    inside it, on the card's own rounded shape, as on an expense row. */
 .report-card-main:focus-visible {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--green);
   outline-offset: -2px;
 }
 
@@ -699,7 +687,7 @@ body {
 }
 
 .backup-result.ok {
-  color: var(--teal-dark);
+  color: var(--green-dark);
 }
 
 .backup-result.error {
@@ -708,7 +696,7 @@ body {
 
 .report-total {
   font-weight: 700;
-  color: var(--purple-dark);
+  color: var(--green-dark);
   white-space: nowrap;
 }
 
@@ -896,7 +884,7 @@ body {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--purple);
+  color: var(--green);
   margin-bottom: 10px;
 }
 
@@ -929,7 +917,7 @@ body {
 
 .drawer-arrow-icon {
   display: inline-flex;
-  color: var(--purple);
+  color: var(--accent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -977,7 +965,7 @@ body {
 }
 
 .project-list li.is-default {
-  border-color: var(--teal);
+  border-color: var(--green);
 }
 
 .project-code {
@@ -992,7 +980,7 @@ body {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--teal);
+  color: var(--green);
 }
 
 .project-add {
@@ -1016,7 +1004,7 @@ body {
 }
 
 .project-add input:focus {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--green);
   outline-offset: -1px;
 }
 
@@ -1030,12 +1018,12 @@ body {
 
 .usd-total-display strong {
   font-size: 1.4rem;
-  color: var(--teal-dark);
+  color: var(--green-dark);
 }
 
 .usd-total-note {
   font-size: 0.78rem;
-  color: var(--orange-text);
+  color: var(--accent-text);
 }
 
 /* ---- First-run terms acknowledgment ---- */
@@ -1083,7 +1071,7 @@ body {
 }
 
 .first-run-assent a {
-  color: var(--teal);
+  color: var(--green);
   text-decoration: underline;
   font-weight: 600;
 }
@@ -1093,13 +1081,10 @@ body {
   justify-content: center;
 }
 
-/* Links out of the drawer to the standalone pages under docs/ (pilot deck,
-   privacy policy, terms of use). Uses the brand --teal rather than the
-   teal-400 (#2dd4bf) the pilot-deck link previously hardcoded inline: the
-   drawer panel is --card (white), against which teal-400 lands around 1.8:1
-   and fails WCAG AA. --teal is 5.4:1 on white. */
+/* Links out of the drawer: the pages under docs/ and the source code.
+   --green is 7.1:1 on the drawer's white. */
 .drawer-link {
-  color: var(--teal);
+  color: var(--green);
   text-decoration: underline;
   font-weight: 600;
 }
@@ -1132,14 +1117,14 @@ body {
 }
 
 .backup-card.stale {
-  border-color: var(--orange);
-  background: var(--orange-light);
+  border-color: var(--accent);
+  background: var(--accent-light);
 }
 
 /* The grey .muted text is 4.15:1 on the orange tint, under the 4.5:1 that
    body text needs. */
 .backup-card.stale .muted {
-  color: var(--orange-text);
+  color: var(--accent-text);
 }
 
 .backup-card h3 {
@@ -1151,7 +1136,7 @@ body {
 }
 
 .backup-card.stale h3 {
-  color: var(--orange-text);
+  color: var(--accent-text);
 }
 
 .backup-actions {
@@ -1200,7 +1185,7 @@ body {
 }
 
 .export-check.ok {
-  color: var(--teal-dark);
+  color: var(--green-dark);
 }
 
 .export-check-title {
@@ -1208,7 +1193,7 @@ body {
   align-items: center;
   gap: 6px;
   font-weight: 700;
-  color: var(--orange-text);
+  color: var(--accent-text);
   margin-bottom: 4px;
 }
 
@@ -1226,7 +1211,7 @@ body {
 
 @media (hover: hover) {
   .export-menu .btn:not(:disabled):hover {
-    background: var(--teal-light);
+    background: var(--green-light);
   }
 }
 
@@ -1297,7 +1282,7 @@ body {
 .search-bar input:focus {
   /* Same visible focus ring as the other text inputs. The input has no border
      of its own, so without a ring a keyboard user has nothing to look at. */
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--green);
   outline-offset: -1px;
   border-radius: 6px;
 }
@@ -1317,8 +1302,8 @@ body {
   justify-content: space-between;
   align-items: baseline;
   padding: 12px 16px;
-  background: var(--teal-light);
-  color: var(--teal-dark);
+  background: var(--green-light);
+  color: var(--green-dark);
   font-size: 0.9rem;
 }
 
@@ -1422,8 +1407,8 @@ body {
   border-radius: 999px;
   font-size: 0.74rem;
   font-weight: 600;
-  background: var(--teal-light);
-  color: var(--teal-dark);
+  background: var(--green-light);
+  color: var(--green-dark);
 }
 
 .report-details .status-chip {
@@ -1436,8 +1421,8 @@ body {
 }
 
 .status-chip.due {
-  background: var(--orange-light);
-  color: var(--orange-text);
+  background: var(--accent-light);
+  color: var(--accent-text);
 }
 
 .sr-only {
@@ -1460,11 +1445,9 @@ body {
   flex-direction: column;
 }
 
-/* One colour for every day. Each day used to get its own, and in winter the
-   cycle ran green, red, amber, teal: a red Day 2 read as an error whatever its
-   figures said. Colour is now kept for the one thing that is a warning, a day
-   over its meal allowance (.food-chip.over). Exported PDFs keep their own
-   per-day colours (colors.ts dayColor). */
+/* Each day's header has its own colour, set inline from colors.ts dayColor
+   and shared with the PDF. None is red: that is kept for a day over its meal
+   allowance (.food-chip.over). */
 .day-divider {
   display: flex;
   flex-wrap: wrap;
@@ -1474,8 +1457,8 @@ body {
   padding: 8px 14px;
   margin: 4px 0 12px;
   border-radius: 10px;
-  background: var(--teal-light);
-  color: var(--teal-dark);
+  background: var(--green-light);
+  color: var(--green-dark);
 }
 
 .day-divider.undated {
@@ -1508,7 +1491,7 @@ body {
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--card);
-  color: var(--teal-dark);
+  color: var(--green-dark);
   font-size: 0.76rem;
   font-weight: 600;
 }
@@ -1537,8 +1520,8 @@ body {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: var(--orange);
-  border: 2.5px solid var(--orange-light);
+  background: var(--accent);
+  border: 2.5px solid var(--accent-light);
   flex-shrink: 0;
 }
 
@@ -1587,8 +1570,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #a78bfa;
-  background: var(--purple-light);
+  color: #5f9674;
+  background: var(--green-light);
 }
 
 .expense-info {
@@ -1648,7 +1631,7 @@ body {
 }
 
 .expense-open:focus-visible::after {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--green);
   outline-offset: -2px;
 }
 
@@ -1670,12 +1653,12 @@ body {
   margin-top: 4px;
 }
 
-/* --orange-text on --orange-light: 6.4:1. */
+/* --accent-text on --accent-light: 6.4:1. */
 .flag {
   padding: 1px 7px;
   border-radius: 999px;
-  background: var(--orange-light);
-  color: var(--orange-text);
+  background: var(--accent-light);
+  color: var(--accent-text);
   font-size: 0.72rem;
   font-weight: 600;
 }
@@ -1705,12 +1688,12 @@ body {
   border-radius: var(--radius);
   font-size: 0.92rem;
   font-weight: 600;
-  color: var(--teal-dark);
+  color: var(--green-dark);
   cursor: pointer;
 }
 
 .capture-icon {
-  color: var(--purple);
+  color: var(--green);
   display: inline-flex;
 }
 
@@ -1798,8 +1781,8 @@ body {
   gap: 10px;
   padding: 12px 14px;
   border-radius: 10px;
-  background: var(--teal-light);
-  color: var(--teal-dark);
+  background: var(--green-light);
+  color: var(--green-dark);
   font-size: 0.9rem;
   font-weight: 600;
 }
@@ -1817,8 +1800,8 @@ body {
 .spinner {
   width: 16px;
   height: 16px;
-  border: 2.5px solid rgba(15, 118, 110, 0.25);
-  border-top-color: var(--teal);
+  border: 2.5px solid rgba(22, 101, 52, 0.25);
+  border-top-color: var(--green);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
   flex-shrink: 0;
@@ -1871,7 +1854,7 @@ body {
 .field input:focus,
 .field select:focus,
 .field textarea:focus {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--green);
   outline-offset: -1px;
 }
 
@@ -1923,14 +1906,14 @@ body {
   justify-content: space-between;
   gap: 12px;
   padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
-  background: var(--orange-light);
-  border-bottom: 1px solid var(--orange);
+  background: var(--accent-light);
+  border-bottom: 1px solid var(--accent);
   color: var(--text);
 }
 
 .storage-warning-body strong {
   display: block;
-  color: var(--orange-text);
+  color: var(--accent-text);
   font-size: 0.95rem;
   margin-bottom: 2px;
 }
@@ -1952,8 +1935,8 @@ body {
   align-items: center;
   gap: 8px;
   padding: 10px 16px;
-  background: var(--orange-light);
-  color: var(--orange-text);
+  background: var(--accent-light);
+  color: var(--accent-text);
   font-size: 0.85rem;
 }
 
@@ -1978,7 +1961,7 @@ body {
   background: var(--card);
   color: var(--text);
   box-shadow: var(--shadow);
-  border: 1px solid var(--orange);
+  border: 1px solid var(--accent);
   animation: update-banner-in 0.2s ease-out;
 }
 
@@ -2034,61 +2017,22 @@ body {
   margin: 20px 0 12px;
 }
 
-/* ---- Holiday season (src/season.ts) ----
+/* ---- Holiday decorations (src/season.ts) ----
 
-   From 15 November to 6 January the page carries data-season="harvest" or
-   "winter", set from the device's date at start-up, and these rules recolour
-   the app around it. Every colour that text sits on or is drawn in was
-   checked for WCAG AA (src/season.test.ts). Exported PDFs keep the everyday
-   colours. */
+   Off unless someone turns them on in the menu. Then, from 15 November to
+   6 January, the page carries data-season="harvest" or "winter", set from
+   the device's date, and these rules add a string of lights, snow and a
+   greeting. The app's colours stay the same all year. */
 
 :root[data-season] {
-  --teal: #166534;
-  --teal-dark: #14532d;
-  --teal-light: #fdf3dc;
-  --purple: #9f1239;
-  --purple-dark: #881337;
-  --purple-light: #ffe4e6;
-  --bg: #faf6ef;
-  /* The everyday slate-500 is 4.4:1 on the cream background: under AA. */
-  --muted: #5f6b7d;
-  --border: #ebe3d6;
-  --gold: #a16207;
   --light-1: #fbbf24;
   --light-2: #f97316;
   --light-3: #dc2626;
 }
 
-:root[data-season='harvest'] {
-  --header-gradient-a: #7c2d12;
-  --header-gradient-b: #881337;
-}
-
 :root[data-season='winter'] {
-  --header-gradient-a: #14532d;
-  --header-gradient-b: #0f3d2e;
-  --light-1: #fbbf24;
   --light-2: #ef4444;
   --light-3: #4ade80;
-}
-
-/* The floating button and its focus ring follow the season's cranberry
-   rather than the everyday teal-to-violet sweep, which would pass through
-   brown between the two new ends. */
-:root[data-season] .fab {
-  background: linear-gradient(135deg, var(--purple-dark) 0%, var(--purple) 100%);
-  box-shadow: 0 6px 20px rgba(136, 19, 55, 0.35);
-}
-
-:root[data-season] .fab:focus-visible {
-  box-shadow:
-    0 0 0 4px var(--gold),
-    0 6px 20px rgba(136, 19, 55, 0.35);
-}
-
-:root[data-season] .empty-icon,
-:root[data-season] .expense-thumb.placeholder {
-  color: var(--gold);
 }
 
 /* A string of lights along the bottom edge of the header: a fine wire with
@@ -2149,9 +2093,9 @@ body {
   padding: 10px 14px;
   background: var(--card);
   border: 1px solid var(--border);
-  border-left: 4px solid var(--gold);
+  border-left: 4px solid var(--accent);
   border-radius: 12px;
-  color: var(--teal-dark);
+  color: var(--green-dark);
   font-size: 0.92rem;
   font-weight: 600;
   box-shadow: var(--shadow);
@@ -2162,7 +2106,7 @@ body {
   width: 20px;
   height: 20px;
   flex-shrink: 0;
-  color: var(--gold);
+  color: var(--accent);
 }
 
 .season-greeting-glyph svg {
@@ -2244,10 +2188,6 @@ body {
   .btn.ghost:not(:disabled):hover {
     border-color: var(--field-border);
   }
-
-  :root[data-season] .fab:hover {
-    box-shadow: 0 10px 28px rgba(136, 19, 55, 0.42);
-  }
 }
 
 /* ---- Cards lift when pointed at ---- */
@@ -2270,8 +2210,8 @@ body {
   }
 
   .capture-btn:hover {
-    border-color: var(--teal);
-    background: color-mix(in srgb, var(--teal-light) 45%, var(--card));
+    border-color: var(--green);
+    background: color-mix(in srgb, var(--green-light) 45%, var(--card));
   }
 }
 
@@ -2298,7 +2238,7 @@ body {
 .field textarea:focus,
 .project-add input:focus,
 .new-report-form input:focus {
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--teal) 16%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 16%, transparent);
 }
 
 /* ---- Drawer ---- */
@@ -2503,7 +2443,7 @@ body {
 .toggle-row input {
   width: 22px;
   height: 22px;
-  accent-color: var(--teal);
+  accent-color: var(--green);
 }
 
 .btn.danger-btn {
@@ -2573,7 +2513,7 @@ body {
   display: flex;
   align-items: center;
   font-weight: 700;
-  color: var(--teal-dark);
+  color: var(--green-dark);
 }
 
 .more-details[open] > summary {
@@ -2738,8 +2678,8 @@ body {
 }
 
 .restore-lines li.warn {
-  color: var(--orange-text);
-  background: var(--orange-light);
+  color: var(--accent-text);
+  background: var(--accent-light);
   border-radius: 8px;
   padding: 8px 10px;
 }
@@ -2793,7 +2733,7 @@ body {
 }
 
 .currency-chip[aria-pressed='true'] {
-  background: var(--teal);
-  border-color: var(--teal);
+  background: var(--green);
+  border-color: var(--green);
   color: #fff;
 }

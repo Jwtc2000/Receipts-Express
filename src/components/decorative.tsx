@@ -195,8 +195,9 @@ const SEASON_FLIGHTS: Record<NonNullable<Season>, [string, GlyphName][]> = {
   ],
 }
 
-// Glyphs drifting across the gradient header, behind its title and buttons:
-// travel expenses most of the year, the season's own around the holidays,
+// Glyphs drifting across the green header, behind its title and buttons:
+// travel expenses, or the season's own for those who turned the holiday
+// decorations on,
 // with snow falling behind them in winter. Purely decorative, and hidden for
 // reduced motion.
 export function HeaderPlanes({ season = currentSeason() }: { season?: Season }) {
@@ -219,7 +220,7 @@ const GREETINGS: Record<NonNullable<Season>, { glyph: GlyphName; text: string }>
 }
 
 // A one-line seasonal note at the top of the reports screen. Nothing outside
-// the season.
+// the season, or with the decorations off.
 export function SeasonGreeting({ season = currentSeason() }: { season?: Season }) {
   if (!season) return null
   const { glyph, text } = GREETINGS[season]

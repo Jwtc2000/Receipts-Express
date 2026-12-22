@@ -23,7 +23,7 @@ export function LogoTitle({ className = 'logo-title-svg' }: { className?: string
           <path
             d="M116 396L300 212M212 300H318M256 256H346"
             fill="none"
-            stroke="#0f766e"
+            stroke="#14532d"
             strokeWidth="26"
             strokeLinecap="round"
           />
