@@ -14,12 +14,10 @@ import {
   snapshotExpense,
   restoreSnapshot,
 } from '../db'
-import { getProfile } from '../profile'
-import { pickReportFor, NEW_REPORT, newReportName } from '../filing'
+import { makeReportFor, pickReportFor, NEW_REPORT } from '../filing'
 import { useModal } from '../hooks/useModal'
-import { compressImage } from '../image'
 import { isPdfFile } from '../pdfDetect'
-import { extractReceipt, receiptFromText } from '../ocr'
+import { captureErrorMessage, categoryUsedAt, currencyUsedIn, openReceiptFile, readDetails, type CapturedFile } from '../capture'
 import { setHasUnsavedWork, isDiscardConfirmed, noteEdit } from '../unsavedWork'
 import Icon from './icons'
 import { HeaderPlanes } from './decorative'
@@ -90,32 +88,6 @@ const emptyDraft: Draft = {
   category: 'Other',
   notes: '',
   personalAmount: '',
-}
-
-/** The PDF reader itself could not be loaded, as opposed to the file being bad. */
-class PdfReaderUnavailable extends Error {
-  constructor() {
-    super('PDF reader unavailable')
-    this.name = 'PdfReaderUnavailable'
-  }
-}
-
-// What PDF.js calls a file it cannot open: encrypted, malformed, or empty.
-const BAD_PDF_ERRORS = new Set(['PasswordException', 'InvalidPDFException', 'MissingPDFException'])
-
-/**
- * The message for a receipt that could not be attached. A PDF failure used
- * to be blamed on the file every time, including when the cause was the PDF
- * reader failing to load, which no other file would have fixed.
- */
-function captureErrorMessage(err: unknown, isPdf: boolean): string {
-  const name = err instanceof Error ? err.name : ''
-  if (name === 'PdfTooManyPages' && err instanceof Error) return err.message
-  if (!isPdf) return "Couldn't process that photo — try again, or pick a different image."
-  if (BAD_PDF_ERRORS.has(name)) {
-    return "Couldn't read that PDF — it may be password-protected or corrupted. Try a different file."
-  }
-  return "Couldn't open the PDF reader. If you're offline, connect once so it can load, then try again. Photos still work."
 }
 
 export default function ExpenseEditor({
@@ -273,10 +245,7 @@ export default function ExpenseEditor({
   // person types a currency themselves.
   useEffect(() => {
     if (expenseId || typedRef.current.has('currency')) return
-    const latest = allExpenses
-      .filter((e) => e.reportId === reportChoice)
-      .reduce<Expense | null>((a, b) => (!a || b.createdAt > a.createdAt ? b : a), null)
-    const currency = latest?.currency.trim().toUpperCase()
+    const currency = currencyUsedIn(allExpenses, reportChoice)
     if (currency && isCurrencyCode(currency)) setDraft((d) => ({ ...d, currency }))
   }, [reportChoice, allExpenses, expenseId])
 
@@ -292,14 +261,11 @@ export default function ExpenseEditor({
   }, [allExpenses])
 
   // The category last used at this merchant, until the person picks one.
-  const rememberedCategory = (merchant: string): string | null => {
-    const key = merchant.trim().toLowerCase()
-    if (!key) return null
-    const match = allExpensesRef.current
-      .filter((e) => e.id !== expenseId && e.merchant.trim().toLowerCase() === key)
-      .reduce<Expense | null>((a, b) => (!a || b.createdAt > a.createdAt ? b : a), null)
-    return match && (CATEGORIES as readonly string[]).includes(match.category) ? match.category : null
-  }
+  const rememberedCategory = (merchant: string): string | null =>
+    categoryUsedAt(
+      allExpensesRef.current.filter((e) => e.id !== expenseId),
+      merchant,
+    )
 
   // A receipt picked before the editor opened: the home screen's Scan button,
   // or "Save and scan next".
@@ -411,23 +377,9 @@ export default function ExpenseEditor({
     // malformed PDF, or canvas.toBlob returning null). Without this catch
     // the rejection was swallowed by the `void onImagePicked(...)` caller
     // and the freshly picked receipt vanished with no message.
-    let pages: Blob[]
-    let pdfText = ''
-    let pdfPagesWithoutText = 0
+    let captured: CapturedFile
     try {
-      if (isPdfFile(file)) {
-        // Loaded on demand so the PDF.js engine — sizeable — never ships to
-        // someone who only ever attaches photos.
-        let readPdfReceipt: (typeof import('../pdfReceipt'))['readPdfReceipt']
-        try {
-          ;({ readPdfReceipt } = await import('../pdfReceipt'))
-        } catch {
-          throw new PdfReaderUnavailable()
-        }
-        ;({ pages, text: pdfText, pagesWithoutText: pdfPagesWithoutText } = await readPdfReceipt(file))
-      } else {
-        pages = [await compressImage(file)]
-      }
+      captured = await openReceiptFile(file)
     } catch (err) {
       if (gen !== pickGenRef.current) return
       // Nothing was attached, so only earlier edits still count.
@@ -437,7 +389,7 @@ export default function ExpenseEditor({
       return
     }
     if (gen !== pickGenRef.current) return
-    const [firstPage, ...restPages] = pages
+    const [firstPage, ...restPages] = captured.pages
     setDirty(true)
     noteEdit()
     setImageBlob(firstPage)
@@ -456,18 +408,13 @@ export default function ExpenseEditor({
     // even though OCR (below) is still running in the background.
     setPicking(false)
 
-    // Auto-extract details: from a PDF's own text when every page has usable
-    // text, which is exact; otherwise with on-device OCR, which reads further
-    // pages of a scanned PDF only until it finds a total. A PDF with some
-    // pages that are only pictures goes to OCR whole: the total may be on a
-    // picture page, and the text pages alone would give a wrong one.
+    // Auto-extract details: exact from a PDF's own text, a guess from OCR.
     const scan = ++scanGenRef.current
-    const fromText = pdfText && pdfPagesWithoutText === 0 ? receiptFromText(pdfText) : null
-    setReadFromText(!!fromText)
+    setReadFromText(!!captured.fromText)
     setScanState('scanning')
     setScanPct(0)
     try {
-      const extracted = fromText ?? (await extractReceipt(pages, setScanPct))
+      const extracted = await readDetails(captured, setScanPct)
       if (scan !== scanGenRef.current) return
       // OCR is a guess. It fills a field only when the user has not typed in
       // it, and, when an existing expense is being edited, only when that
@@ -558,15 +505,7 @@ export default function ExpenseEditor({
     // No report fits this receipt, or there are none yet. Its trip dates
     // are left blank, so the card and the timeline go by the receipts' own
     // dates until someone sets them.
-    const profile = getProfile()
-    const report: Report = {
-      id: newId(),
-      name: newReportName(draft.date || todayIso()),
-      createdAt: Date.now(),
-      startDate: '',
-      endDate: '',
-      ...(profile.projectNumber ? { projectNumber: profile.projectNumber } : {}),
-    }
+    const report = makeReportFor(draft.date)
     await saveReport(report)
     return { id: report.id, name: report.name }
   }

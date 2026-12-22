@@ -37,12 +37,14 @@ interface Props {
   reportId: string
   onBack: () => void
   onAddExpense: () => void
+  /** Choose many photos or files for this report. */
+  onAddMany?: () => void
   onEditExpense: (expenseId: string) => void
   /** The report was deleted; `undo` puts it back. */
   onDeleted: (message: string, undo: () => Promise<void>) => void
 }
 
-export default function ReportView({ reportId, onBack, onAddExpense, onEditExpense, onDeleted }: Props) {
+export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, onEditExpense, onDeleted }: Props) {
   const [report, setReport] = useState<Report | null>(null)
   // The latest report, including changes whose write has not finished. Each
   // save replaces the whole record, so two saves started from the same
@@ -741,7 +743,7 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
               <Icon name="camera" size={52} />
             </div>
             <h2>No expenses yet</h2>
-            <p className="muted">Scan your first receipt to get started.</p>
+            <p className="muted">Scan your first receipt, or tap Add many to choose photos you already have.</p>
           </div>
         ) : searching && visible.length === 0 ? (
           <div className="empty-state">
@@ -852,10 +854,16 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
           </ol>
         )}
 
-        <button className="fab" onClick={onAddExpense}>
-          <Icon name="plus" size={20} />
-          Add Expense
-        </button>
+        <div className="fab-pair">
+          <button className="fab" onClick={onAddExpense}>
+            <Icon name="plus" size={20} />
+            Add Expense
+          </button>
+          <button className="fab second" onClick={() => onAddMany?.()}>
+            <Icon name="image" size={20} />
+            Add many
+          </button>
+        </div>
       </main>
     </>
   )
