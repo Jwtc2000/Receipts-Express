@@ -8,6 +8,21 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.35.0] - 2026-12-22
+
+### Added
+- **The PDF prints Chinese, Japanese, Korean, Arabic, Hebrew, Russian, Thai,
+  Hindi and emoji.** They came out as "?". Each line with such a character is
+  drawn with the device's own fonts and placed in the PDF as a small sharp
+  picture, with its words behind it so they can be searched and copied. Nothing
+  is downloaded, it works offline, and a report without such text is the same as
+  before. A line adds about 10 KB to the file. A language the device has no font
+  for shows as empty boxes, as it does on its screen.
+
+### Changed
+- On a phone set to a language that writes currencies in its own letters, the
+  PDF shows the currency code ("185.50 AED") and ordinary digits.
+
 ## [1.32.2] - 2026-12-22
 
 ### Fixed
