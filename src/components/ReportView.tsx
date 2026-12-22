@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import type { Report, Expense } from '../types'
 import {
+  CURRENCY_CODE_MESSAGE,
   ENTRY_YEAR_MESSAGE,
   formatMoney,
   formatTotal,
@@ -11,6 +12,7 @@ import {
   isoDateOf,
   dayLabel,
   dayNumbersByDate,
+  isCurrencyCode,
   isEntryDate,
   tripRange,
   usdTotal,
@@ -19,7 +21,7 @@ import { getReport, saveReport, listExpenses, deleteReport, getImage, snapshotRe
 import { exportReportPdf } from '../pdf'
 import { exportReportCsv } from '../csv'
 import { expenseMatches } from '../search'
-import { foodBalanceForDate, formatFoodBalance, formatPersonalTotal } from '../mealAllowance'
+import { foodUsedShare, formatFoodBalance, formatFoodShort, formatPersonalTotal, reportFoodBalance } from '../mealAllowance'
 import { getProfile, type Profile } from '../profile'
 import { MAX_STRING_LENGTH } from '../backup'
 import { expenseIssues, ISSUE_LABEL, reportIssueLines } from '../readiness'
@@ -89,9 +91,12 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
   const [tripStartDraft, setTripStartDraft] = useState('')
   const [tripEndDraft, setTripEndDraft] = useState('')
   const [mealAllowanceDraft, setMealAllowanceDraft] = useState('')
+  const [allowanceCurrencyDraft, setAllowanceCurrencyDraft] = useState('')
   // A trip date with a year outside what the app takes (see isEntryDate).
   const [tripDateError, setTripDateError] = useState<string | null>(null)
   const tripDateErrorId = useId()
+  const [allowanceCurrencyBad, setAllowanceCurrencyBad] = useState(false)
+  const allowanceCurrencyErrorId = useId()
   // As on an expense, a date saved by an earlier version keeps saving while it
   // is left alone, even with a year that could not be typed now; only a date
   // typed here is held to the range. Otherwise an old mistyped start stopped a
@@ -187,6 +192,11 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
   const foreignCurrencies = [
     ...new Set(expenses.map((e) => e.currency.trim().toUpperCase()).filter((c) => c && c !== 'USD')),
   ].sort()
+  // The allowance's own currency needs a rate too: a meal in another currency
+  // is converted to it through US dollars.
+  const allowanceCurrency = report?.dailyMealAllowance ? (report.mealAllowanceCurrency ?? 'USD') : 'USD'
+  const rateCurrencies =
+    allowanceCurrency === 'USD' ? foreignCurrencies : [...new Set([...foreignCurrencies, allowanceCurrency])].sort()
   const usdConversion = usdTotal(expenses, report?.exchangeRates)
 
   // ---- Search ----
@@ -249,11 +259,15 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
     setTripStartDraft(report.startDate ?? '')
     setTripEndDraft(report.endDate ?? '')
     setMealAllowanceDraft(report.dailyMealAllowance ? String(report.dailyMealAllowance) : '')
+    // Blank for an allowance saved before 1.31.0, which has no currency and
+    // keeps its reading until one is typed. A first allowance starts in USD.
+    setAllowanceCurrencyDraft(report.mealAllowanceCurrency ?? (report.dailyMealAllowance ? '' : 'USD'))
     setTripDateError(null)
+    setAllowanceCurrencyBad(false)
     // Re-read in case the saved project list was edited since this screen opened.
     setProfile(getProfile())
     const drafts: Record<string, string> = {}
-    for (const currency of foreignCurrencies) {
+    for (const currency of rateCurrencies) {
       const rate = report.exchangeRates?.[currency]
       drafts[currency] = rate !== undefined ? String(rate) : ''
     }
@@ -304,14 +318,24 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
   const saveTripSettings = async () => {
     if (!report) return
     const dailyMealAllowance = Math.max(0, parseFloat(mealAllowanceDraft)) || 0
+    // Saved only as a code, or left as it was. No allowance, no currency to set.
+    const typedCurrency = allowanceCurrencyDraft.trim().toUpperCase()
+    const mealAllowanceCurrency = dailyMealAllowance && isCurrencyCode(typedCurrency) ? typedCurrency : undefined
+    setAllowanceCurrencyBad(!!typedCurrency && !isCurrencyCode(typedCurrency))
+    const withAllowance = (latest: Report): Report => ({
+      ...latest,
+      dailyMealAllowance,
+      ...(mealAllowanceCurrency ? { mealAllowanceCurrency } : {}),
+    })
+    const allowanceChanged = (latest: Report) =>
+      dailyMealAllowance !== (latest.dailyMealAllowance ?? 0) ||
+      (mealAllowanceCurrency !== undefined && mealAllowanceCurrency !== latest.mealAllowanceCurrency)
     // A mistyped year is not saved, and the message stays until it is
     // corrected. The allowance beside it still saves.
     const datesOk = tripDateOk(tripStartDraft, report.startDate) && tripDateOk(tripEndDraft, report.endDate)
     setTripDateError(datesOk ? null : ENTRY_YEAR_MESSAGE)
     if (!datesOk) {
-      await updateReport((latest) =>
-        dailyMealAllowance !== (latest.dailyMealAllowance ?? 0) ? { ...latest, dailyMealAllowance } : null,
-      )
+      await updateReport((latest) => (allowanceChanged(latest) ? withAllowance(latest) : null))
       return
     }
     const startDate = tripStartDraft
@@ -324,8 +348,8 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
     await updateReport((latest) =>
       startDate !== (latest.startDate ?? '') ||
       endDate !== (latest.endDate ?? '') ||
-      dailyMealAllowance !== (latest.dailyMealAllowance ?? 0)
-        ? { ...latest, startDate, endDate, dailyMealAllowance }
+      allowanceChanged(latest)
+        ? { ...withAllowance(latest), startDate, endDate }
         : null,
     )
   }
@@ -336,9 +360,15 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
   const issueLines = reportIssueLines(report, expenses)
   const details = [
     formatTripRange(range.start, range.end),
-    // The allowance has no currency of its own (see mealAllowance.ts), so it
-    // is shown as the plain number that was typed.
-    report.dailyMealAllowance ? `Meals ${report.dailyMealAllowance.toLocaleString()}/day` : '',
+    // An allowance from before 1.31.0 has no currency (see mealAllowance.ts),
+    // so it is shown as the plain number that was typed.
+    report.dailyMealAllowance
+      ? `Meals ${
+          report.mealAllowanceCurrency
+            ? formatMoney(report.dailyMealAllowance, report.mealAllowanceCurrency)
+            : report.dailyMealAllowance.toLocaleString()
+        }/day`
+      : '',
     report.projectNumber ?? '',
   ].filter(Boolean)
   const status = report.filedAt
@@ -436,7 +466,7 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
             </div>
 
             <div className="drawer-section">
-              {foreignCurrencies.length > 0 && (
+              {rateCurrencies.length > 0 && (
                 <DrawerSection title="Exchange rates">
                   <p className="muted">
                     1 unit of each currency in US dollars. This app makes no network calls, so there's no
@@ -451,7 +481,7 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
                     )}
                   </div>
                   <div className="field-grid">
-                    {foreignCurrencies.map((currency) => (
+                    {rateCurrencies.map((currency) => (
                       <label className="field" key={currency}>
                         <span>1 {currency} =</span>
                         <input
@@ -510,7 +540,7 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
                       onBlur={() => void saveTripSettings()}
                     />
                   </label>
-                  <label className="field span-2">
+                  <label className="field">
                     <span>Daily meal allowance</span>
                     <input
                       type="number"
@@ -523,7 +553,26 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
                       onBlur={() => void saveTripSettings()}
                     />
                   </label>
+                  <label className="field">
+                    <span>Allowance currency</span>
+                    <input
+                      maxLength={3}
+                      autoCapitalize="characters"
+                      autoCorrect="off"
+                      placeholder="Not set"
+                      aria-invalid={allowanceCurrencyBad || undefined}
+                      aria-describedby={allowanceCurrencyBad ? allowanceCurrencyErrorId : undefined}
+                      value={allowanceCurrencyDraft}
+                      onChange={(e) => setAllowanceCurrencyDraft(e.target.value.toUpperCase())}
+                      onBlur={() => void saveTripSettings()}
+                    />
+                  </label>
                 </div>
+                {allowanceCurrencyBad && (
+                  <div className="scan-banner warn" role="alert" id={allowanceCurrencyErrorId}>
+                    {CURRENCY_CODE_MESSAGE}
+                  </div>
+                )}
                 {tripDateError && (
                   <div className="scan-banner warn" role="alert" id={tripDateErrorId}>
                     {tripDateError}
@@ -710,9 +759,7 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
               const opensUndated = !expense.date && (index === 0 || !!previous?.date)
               const dayNumber = opensDay ? dayNumberByDate.get(expense.date) : undefined
               const foodBalance =
-                opensDay && report.dailyMealAllowance
-                  ? foodBalanceForDate(expenses, expense.date, report.dailyMealAllowance)
-                  : null
+                opensDay ? reportFoodBalance(report, expenses, expense.date) : null
               const issues = expenseIssues(expense, report)
               const time = formatTime(expense.time)
               return (
@@ -730,10 +777,19 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
                         <span className="day-divider-date">{formatDate(expense.date)}</span>
                       </div>
                       {foodBalance && (
-                        <span className={`food-chip${foodBalance.over ? ' over' : ''}`}>
-                          {foodBalance.over && <Icon name="warning" size={12} />}
-                          {formatFoodBalance(foodBalance)}
-                        </span>
+                        <>
+                          <span className={`food-left${foodBalance.over ? ' over' : ''}`} title={formatFoodBalance(foodBalance)}>
+                            <Icon name={foodBalance.over ? 'warning' : 'meal'} size={13} />
+                            <span aria-hidden="true">{formatFoodShort(foodBalance)}</span>
+                            <span className="sr-only">{formatFoodBalance(foodBalance)}</span>
+                          </span>
+                          {/* Along the bottom edge of the header: how much of the allowance is gone. */}
+                          <span
+                            className="food-used"
+                            aria-hidden="true"
+                            style={{ width: `${foodUsedShare(foodBalance) * 100}%` }}
+                          />
+                        </>
                       )}
                     </li>
                   )}

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   businessAmount,
   foodBalanceForDate,
+  foodUsedShare,
   formatFoodBalance,
+  formatFoodShort,
   personalTotalsByCurrency,
   formatPersonalTotal,
 } from './mealAllowance'
@@ -156,5 +158,57 @@ describe('personalTotalsByCurrency / formatPersonalTotal', () => {
   it('ignores expenses with no or zero personal amount', () => {
     const expenses = [makeExpense({ personalAmount: 0 }), makeExpense({ personalAmount: undefined })]
     expect(formatPersonalTotal(expenses)).toBeNull()
+  })
+})
+
+describe('an allowance with a currency', () => {
+  const lunch = makeExpense({ amount: 24.6, currency: 'CAD' })
+  const text = (expenses: Expense[], currency: string, rates?: Record<string, number>) =>
+    formatFoodBalance(foodBalanceForDate(expenses, '2026-07-18', 60, currency, rates))
+
+  it('converts a meal in another currency before counting it', () => {
+    expect(text([lunch], 'USD', { CAD: 0.72 })).toBe('Food $17.71 used · $42.29 left')
+  })
+
+  it('totals a day with meals in several currencies', () => {
+    expect(text([lunch, makeExpense({ id: 'b', amount: 50 })], 'USD', { CAD: 0.72 })).toBe('Food $67.71 used · $7.71 over')
+  })
+
+  it('goes through US dollars for an allowance in a third currency', () => {
+    expect(text([makeExpense({ amount: 22 })], 'EUR', { EUR: 1.1 })).toBe('Food €20.00 used · €40.00 left')
+  })
+
+  it('needs no rate when the meals are in its own currency', () => {
+    expect(text([makeExpense({ amount: 22, currency: 'EUR' })], 'EUR')).toBe('Food €22.00 used · €38.00 left')
+  })
+
+  it('gives no figure without a rate, and says which one is missing', () => {
+    expect(text([lunch], 'USD')).toBe('Food not totalled · no exchange rate for CAD')
+    expect(text([makeExpense()], 'EUR')).toBe('Food not totalled · no exchange rate for EUR')
+  })
+
+  it('shows the whole allowance, in its currency, on a day with no meals', () => {
+    expect(text([], 'EUR')).toBe('Food €0.00 used · €60.00 left')
+  })
+})
+
+describe('the short form for a day header', () => {
+  const day = (expenses: Expense[], currency?: string) => foodBalanceForDate(expenses, '2026-07-18', 50, currency)
+
+  it('says what is left, or how far over', () => {
+    expect(formatFoodShort(day([makeExpense({ amount: 20 })]))).toBe('$30.00 left')
+    expect(formatFoodShort(day([makeExpense({ amount: 60 })]))).toBe('$10.00 over')
+  })
+
+  it('says why there is no figure', () => {
+    const cad = makeExpense({ id: 'b', currency: 'CAD' })
+    expect(formatFoodShort(day([makeExpense(), cad]))).toBe('Mixed currencies')
+    expect(formatFoodShort(day([cad], 'USD'))).toBe('No CAD rate')
+  })
+
+  it('fills the bar with the share used, and no further than full', () => {
+    expect(foodUsedShare(day([makeExpense({ amount: 20 })]))).toBe(0.4)
+    expect(foodUsedShare(day([makeExpense({ amount: 60 })]))).toBe(1)
+    expect(foodUsedShare(day([]))).toBe(0)
   })
 })

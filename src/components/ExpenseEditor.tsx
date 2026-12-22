@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Expense, Report } from '../types'
-import { CATEGORIES, ENTRY_YEAR_MESSAGE, isEntryDate, isTimeOfDay, newId, todayIso } from '../types'
+import { CATEGORIES, CURRENCY_CODE_MESSAGE, ENTRY_YEAR_MESSAGE, isCurrencyCode, isEntryDate, isTimeOfDay, newId, todayIso } from '../types'
 import {
   getExpense,
   getReport,
@@ -63,9 +63,6 @@ interface Draft {
 
 /** The fields save() can reject, and so the fields it can send focus back to. */
 type InvalidField = 'title' | 'amount' | 'currency' | 'date' | 'time' | 'personalAmount'
-
-/** A currency code: three letters, as in USD, EUR or GBP. */
-const CURRENCY_CODE_RE = /^[A-Z]{3}$/
 
 /**
  * Longest text any free-text field here may hold: MAX_STRING_LENGTH in
@@ -280,7 +277,7 @@ export default function ExpenseEditor({
       .filter((e) => e.reportId === reportChoice)
       .reduce<Expense | null>((a, b) => (!a || b.createdAt > a.createdAt ? b : a), null)
     const currency = latest?.currency.trim().toUpperCase()
-    if (currency && CURRENCY_CODE_RE.test(currency)) setDraft((d) => ({ ...d, currency }))
+    if (currency && isCurrencyCode(currency)) setDraft((d) => ({ ...d, currency }))
   }, [reportChoice, allExpenses, expenseId])
 
   // The currencies used most recently across every report, newest first.
@@ -288,7 +285,7 @@ export default function ExpenseEditor({
     const seen: string[] = []
     for (const e of [...allExpenses].sort((a, b) => b.createdAt - a.createdAt)) {
       const code = e.currency.trim().toUpperCase()
-      if (CURRENCY_CODE_RE.test(code) && !seen.includes(code)) seen.push(code)
+      if (isCurrencyCode(code) && !seen.includes(code)) seen.push(code)
       if (seen.length === 4) break
     }
     return seen
@@ -619,10 +616,10 @@ export default function ExpenseEditor({
     // saved back then keeps its currency as long as the field is left alone:
     // only a currency typed now has to be a code.
     const currency = draft.currency.trim().toUpperCase() || 'USD'
-    if (!CURRENCY_CODE_RE.test(currency) && currency !== existing?.currency.trim().toUpperCase()) {
+    if (!isCurrencyCode(currency) && currency !== existing?.currency.trim().toUpperCase()) {
       setInvalid({
         field: 'currency',
-        message: 'Enter the three-letter currency code, such as USD, EUR or GBP.',
+        message: CURRENCY_CODE_MESSAGE,
       })
       return null
     }

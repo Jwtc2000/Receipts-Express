@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Expense, Report } from '../types'
 import {
+  CURRENCY_CODE_MESSAGE,
   ENTRY_YEAR_MESSAGE,
   compareIsoDates,
   daysBetween,
@@ -9,6 +10,7 @@ import {
   formatTime,
   formatTotal,
   formatTripRange,
+  isCurrencyCode,
   isEntryDate,
   isoDateOf,
   newId,
@@ -74,12 +76,15 @@ function reportStatus({ report, count, end }: ReportSummary): { text: string; to
   return null
 }
 
-/** The meal allowance of the newest report that had one, to start a new report with. */
-function lastAllowance(summaries: ReportSummary[]): string {
+/** The meal allowance of the newest report that had one, and its currency, to start a new report with. */
+function lastAllowance(summaries: ReportSummary[]): { amount: string; currency: string } {
   const latest = [...summaries]
     .filter((s) => (s.report.dailyMealAllowance ?? 0) > 0)
     .sort((a, b) => b.report.createdAt - a.report.createdAt)[0]
-  return latest ? String(latest.report.dailyMealAllowance) : ''
+  return {
+    amount: latest ? String(latest.report.dailyMealAllowance) : '',
+    currency: latest?.report.mealAllowanceCurrency || 'USD',
+  }
 }
 
 export default function ReportList({ onOpenReport, onEditExpense, onScan }: Props) {
@@ -94,6 +99,7 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
   const [newStartDate, setNewStartDate] = useState('')
   const [newEndDate, setNewEndDate] = useState('')
   const [newMealAllowance, setNewMealAllowance] = useState('')
+  const [newAllowanceCurrency, setNewAllowanceCurrency] = useState('USD')
   // A trip date with a year outside what the app takes (see isEntryDate).
   const [newDateError, setNewDateError] = useState<string | null>(null)
   const newDateErrorId = useId()
@@ -177,6 +183,11 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
     const startDate = newStartDate
     const endDate = startDate && newEndDate && newEndDate < startDate ? startDate : newEndDate
     const dailyMealAllowance = Math.max(0, parseFloat(newMealAllowance)) || 0
+    const allowanceCurrency = newAllowanceCurrency.trim().toUpperCase() || 'USD'
+    if (dailyMealAllowance && !isCurrencyCode(allowanceCurrency)) {
+      setNewDateError(CURRENCY_CODE_MESSAGE)
+      return
+    }
     const report: Report = {
       id: newId(),
       name,
@@ -184,6 +195,7 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
       startDate,
       endDate,
       dailyMealAllowance,
+      ...(dailyMealAllowance ? { mealAllowanceCurrency: allowanceCurrency } : {}),
       ...(newReportProject ? { projectNumber: newReportProject } : {}),
     }
     await saveReport(report)
@@ -191,6 +203,7 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
     setNewStartDate('')
     setNewEndDate('')
     setNewMealAllowance('')
+    setNewAllowanceCurrency('USD')
     setNewReportProject('')
     setNewDateError(null)
     setCreating(false)
@@ -636,7 +649,9 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
                           className="btn ghost small with-icon"
                           onClick={() => {
                             setNewReportProject(profile.projectNumber)
-                            setNewMealAllowance(lastAllowance(summaries))
+                            const last = lastAllowance(summaries)
+                            setNewMealAllowance(last.amount)
+                            setNewAllowanceCurrency(last.currency)
                             setCreating(true)
                           }}
                         >
@@ -761,7 +776,7 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
                 onChange={(e) => setNewName(e.target.value)}
               />
               <p className="muted form-hint">
-                Trip dates are optional. Left blank, the report uses the dates on its receipts.
+                Trip dates and meal allowance are optional. With no dates, the report uses the dates on its receipts.
               </p>
               <div className="field-grid">
                 <label className="field">
@@ -792,8 +807,8 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
                     }}
                   />
                 </label>
-                <label className="field span-2">
-                  <span>Daily meal allowance (optional)</span>
+                <label className="field">
+                  <span>Daily meal allowance</span>
                   <input
                     type="number"
                     inputMode="decimal"
@@ -802,6 +817,20 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
                     placeholder="0.00"
                     value={newMealAllowance}
                     onChange={(e) => setNewMealAllowance(e.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span>Allowance currency</span>
+                  <input
+                    maxLength={3}
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    placeholder="USD"
+                    value={newAllowanceCurrency}
+                    onChange={(e) => {
+                      setNewDateError(null)
+                      setNewAllowanceCurrency(e.target.value.toUpperCase())
+                    }}
                   />
                 </label>
                 {profile.projects.length > 0 && (

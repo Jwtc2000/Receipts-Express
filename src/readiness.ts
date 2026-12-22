@@ -37,7 +37,10 @@ export function expenseIssues(expense: Expense, report: Pick<Report, 'exchangeRa
  * refused for them, since some expenses (a parking meter, a toll) have no
  * receipt to give.
  */
-export function reportIssueLines(report: Pick<Report, 'exchangeRates'>, expenses: Expense[]): string[] {
+export function reportIssueLines(
+  report: Pick<Report, 'exchangeRates' | 'dailyMealAllowance' | 'mealAllowanceCurrency'>,
+   expenses: Expense[],
+): string[] {
   const counts = new Map<ExpenseIssue, number>()
   const unrated = new Set<string>()
   for (const e of expenses) {
@@ -56,6 +59,15 @@ export function reportIssueLines(report: Pick<Report, 'exchangeRates'>, expenses
   if (unrated.size) {
     const list = [...unrated].sort().join(', ')
     lines.push(`${list} ${unrated.size === 1 ? 'has' : 'have'} no exchange rate, so the USD total leaves ${unrated.size === 1 ? 'it' : 'them'} out`)
+  }
+  // A report from before 1.31.0: 60 is read as 60 of whatever a day's meals
+  // are in, so a trip abroad may be measured against the wrong allowance.
+  if (
+    report.dailyMealAllowance &&
+    !report.mealAllowanceCurrency &&
+    expenses.some((e) => e.category === 'Meals' && code(e.currency) !== 'USD')
+  ) {
+    lines.push('The meal allowance has no currency set. Add one in the report menu')
   }
   return lines
 }
