@@ -8,7 +8,7 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
-## [1.34.5] - 2026-12-22
+## [1.34.6] - 2026-12-22
 
 ### Security
 - At fareleaf.com the browser now stops the app's offline helper (its service
@@ -21,6 +21,12 @@ merge to `main` that changes app behavior gets a version bump and a tag.
 - The privacy policy names both hosts where it had only GitHub, says what traffic
   figures Cloudflare shows the author, and says that several receipts can be picked at
   once. The app asks everyone to agree to it again.
+
+## [1.34.5] - 2026-12-22
+
+### Fixed
+- An exchange rate typed in the report menu could be saved as blank when the app
+  was busy.
 
 ## [1.34.4] - 2026-12-22
 
