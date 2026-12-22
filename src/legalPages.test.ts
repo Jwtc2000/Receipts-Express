@@ -358,6 +358,7 @@ describe('legal pages', () => {
   const OPEN_SOURCE_ALLOWED = [
     { file: 'README.md', text: 'OSV (Open Source Vulnerabilities) database' },
     { file: 'README.md', text: 'Fareleaf is not "open source" as that term is usually defined' },
+    { file: 'CONTRIBUTING.md', text: 'it is not "open source": nobody else may sell it' },
     { file: 'docs/terms.html', text: 'third-party open-source components' },
     { file: 'THIRD_PARTY_NOTICES.md', text: 'are released under other open source licenses.' },
     { file: 'CHANGELOG.md', text: '"the code is public" instead of "open source"' },
