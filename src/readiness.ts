@@ -1,4 +1,5 @@
 import type { Expense, Report } from './types'
+import { currencyOf as code } from './types'
 
 /** Something an expense is missing that an expense system will usually ask for. */
 export type ExpenseIssue = 'no-receipt' | 'no-date' | 'no-amount' | 'no-rate'
@@ -8,11 +9,6 @@ export const ISSUE_LABEL: Record<ExpenseIssue, string> = {
   'no-date': 'No date',
   'no-amount': 'No amount',
   'no-rate': 'No exchange rate',
-}
-
-/** A currency, as the totals compare it. */
-function code(currency: string): string {
-  return currency.trim().toUpperCase() || 'USD'
 }
 
 function hasRate(report: Pick<Report, 'exchangeRates'>, currency: string): boolean {

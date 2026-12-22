@@ -583,6 +583,34 @@ describe('ExpenseEditor submit-time validation', () => {
     expect(saveExpenseWithImage).not.toHaveBeenCalled()
   })
 
+  it('refuses an amount finer than the currency goes', async () => {
+    const user = userEvent.setup()
+    render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+
+    await user.type(screen.getByPlaceholderText('e.g. Team lunch'), 'Fuel')
+    await user.type(screen.getByLabelText('Amount'), '10.005')
+    await user.click(screen.getByRole('button', SAVE))
+    expect(await screen.findByRole('alert')).toHaveTextContent('USD has 2 decimal places at most')
+    expect(saveExpenseWithImage).not.toHaveBeenCalled()
+
+    // Kuwaiti dinars have three.
+    await user.clear(screen.getByLabelText('Currency'))
+    await user.type(screen.getByLabelText('Currency'), 'KWD')
+    await user.click(screen.getByRole('button', SAVE))
+    await waitFor(() => expect(saveExpenseWithImage).toHaveBeenCalled())
+  })
+
+  it('keeps saving a finer amount from an earlier version while it is left alone', async () => {
+    const user = userEvent.setup()
+    getExpense.mockResolvedValue(baseExpense({ amount: 10.005 }))
+    render(<ExpenseEditor reportId="report-1" expenseId="expense-1" onDone={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getByLabelText('Amount')).toHaveValue(10.005))
+    await user.click(screen.getByRole('button', SAVE))
+    await waitFor(() => expect(saveExpenseWithImage).toHaveBeenCalled())
+    expect(saveExpenseWithImage.mock.calls[0][0]).toMatchObject({ amount: 10.005 })
+  })
+
   it('accepts a personal amount equal to the whole expense', async () => {
     const user = userEvent.setup()
     render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
