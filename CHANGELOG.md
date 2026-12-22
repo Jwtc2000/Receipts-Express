@@ -8,6 +8,23 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.33.3] - 2026-12-22
+
+### Changed
+- **Calmer reminders to back up.** "This browser may erase your receipts" is now
+  "Save a copy of your receipts", with a button that makes the backup. It shows
+  only in Safari, and in other browsers on iPhone and iPad, where saved data can
+  be cleared after about a week away. It never shows in the Home Screen app, and
+  stays quiet for five days after a backup.
+- The Backup card, the first screen and the About menu say the same things in
+  plainer words. The terms have not changed, so nobody is asked to agree again.
+
+### Fixed
+- The reminder suggested moving to the Home Screen app without saying that it
+  starts empty. It now says to back up first and restore there.
+- The reminder stayed hidden in a Safari tab that had been promised lasting
+  storage. Safari does not say that promise covers the one-week rule.
+
 ## [1.33.2] - 2026-12-22
 
 ### Fixed

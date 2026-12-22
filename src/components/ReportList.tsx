@@ -19,6 +19,7 @@ import {
 } from '../types'
 import { isPrivateWindowError, listReports, listExpenses, saveReport } from '../db'
 import {
+  BACKED_UP_EVENT,
   backupResult,
   exportBackup,
   validateBackup,
@@ -219,6 +220,13 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan, onAddM
     setCreating(false)
     onOpenReport(report.id)
   }
+
+  // A backup can also be made from the reminder above the app (StorageWarning).
+  useEffect(() => {
+    const onBackedUp = () => setBackupTick((t) => t + 1)
+    window.addEventListener(BACKED_UP_EVENT, onBackedUp)
+    return () => window.removeEventListener(BACKED_UP_EVENT, onBackedUp)
+  }, [])
 
   const doBackup = async () => {
     setBackupBusy(true)
@@ -512,9 +520,10 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan, onAddM
                   off-device copy.
                 </p>
                 <p className="muted">
-                  As a browser-based app, that local storage isn't guaranteed to last — clearing
-                  site data, switching browsers or devices, or an OS storage cleanup can erase it
-                  permanently, with no server copy to restore from. Back up regularly.
+                  There is no copy on a server, so back up now and then. Clearing this site's data,
+                  deleting the app or changing devices can leave you without your receipts. A browser
+                  can also clear saved data to free up space or, in a Safari tab, after about a week
+                  without a visit.
                 </p>
                 <p>
                   <a
@@ -707,7 +716,6 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan, onAddM
             <section className={`backup-card${showWarning ? ' stale' : ''}`}>
               <div className="backup-info">
                 <h3>
-                  {showWarning && <Icon name="warning" size={16} />}
                   {showWarning ? 'Back up your receipts' : 'Backup'}
                 </h3>
                 {/* A live region rather than plain text: the result of a
@@ -721,7 +729,7 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan, onAddM
                   {last
                     ? `Last backup ${new Date(last).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
                     : hasData
-                      ? 'Never backed up — save a copy of your data'
+                      ? 'No backup yet. A backup file keeps a copy if you lose or change this device.'
                       : 'Backs up all reports and receipt photos to a file'}
                 </p>
                 {/* The result of a backup or a restore, on a line of its own
