@@ -57,4 +57,12 @@ describe('reportIssueLines', () => {
   it('is empty for a report ready to go', () => {
     expect(reportIssueLines({}, [expense()])).toEqual([])
   })
+
+  it('says when an allowance with no currency is counted against foreign meals', () => {
+    const line = 'The meal allowance has no currency set. Add one in the report menu'
+    const report = { exchangeRates: { CAD: 0.72 }, dailyMealAllowance: 60 }
+    expect(reportIssueLines(report, [expense({ currency: 'CAD' })])).toEqual([line])
+    expect(reportIssueLines(report, [expense()])).toEqual([])
+    expect(reportIssueLines({ ...report, mealAllowanceCurrency: 'USD' }, [expense({ currency: 'CAD' })])).toEqual([])
+  })
 })

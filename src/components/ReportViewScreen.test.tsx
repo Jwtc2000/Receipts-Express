@@ -268,6 +268,21 @@ describe('the report menu', () => {
     })
   })
 
+  it("leaves an older allowance's currency alone until a code is typed", async () => {
+    const { db } = await renderReport()
+    const menu = await openMenu()
+    const currency = within(menu).getByLabelText('Allowance currency')
+    expect(currency).toHaveValue('')
+    fireEvent.change(currency, { target: { value: 'us' } })
+    fireEvent.blur(currency)
+    expect(await within(menu).findByRole('alert')).toBeInTheDocument()
+    expect(await stored(db)).not.toHaveProperty('mealAllowanceCurrency')
+    fireEvent.change(currency, { target: { value: 'usd' } })
+    fireEvent.blur(currency)
+    await waitFor(async () => expect((await stored(db)).mealAllowanceCurrency).toBe('USD'))
+    expect(within(menu).queryByRole('alert')).toBeNull()
+  })
+
   it('saves the trip dates, keeping the end no earlier than the start', async () => {
     const { db } = await renderReport()
     const menu = await openMenu()

@@ -8,6 +8,37 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.29.0] - 2026-12-22
+
+### Changed
+- **The exported PDF has a new look, and says more.** It carries the Fareleaf
+  logo, the trip dates and page numbers. Each expense has the same number in
+  the summary and on its receipt page. A missing receipt is spelled out.
+- **New figures on the PDF.** It gives a business total: what was spent, less
+  personal charges. When a report has foreign currencies, every expense also
+  shows its amount in US dollars, and the exchange rates used are listed. When
+  a currency has no rate, the business total is given in each currency instead
+  of leaving that currency out. The totals printed before have not changed.
+- "Employee pays credit card company" is now "Less personal charges, paid by
+  the employee", and the "Pay back" column is now "Personal".
+- The PDF is US Letter where that is the usual paper size, and A4 elsewhere.
+- The meal allowance is no longer repeated on each receipt page.
+
+### Added
+- A currency for the daily meal allowance. Meals in another currency are
+  converted with the report's exchange rates before they are counted, so CA$20
+  counts as about $14 against a $60 allowance. New allowances start in USD.
+
+### Fixed
+- An allowance of 60 was read as CA$60 on a day with Canadian meals. **Reports
+  you already have keep their figures** until you set the allowance's currency
+  in the report menu. The Export menu reminds you when that is worth doing.
+
+### Stored data
+- Reports have an optional `mealAllowanceCurrency`. Every earlier backup still
+  restores, and earlier versions can restore a backup made by this one, without
+  the currency.
+
 ## [1.28.0] - 2026-12-22
 
 ### Added

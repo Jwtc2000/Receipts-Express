@@ -1,0 +1,101 @@
+{
+  "app": "receipts-express",
+  "version": 1,
+  "exportedAt": "2026-12-22T12:00:00.000Z",
+  "reports": [
+    {
+      "id": "fx5-r1",
+      "name": "Sample trade fair",
+      "createdAt": 1795000000000,
+      "startDate": "2026-12-07",
+      "endDate": "2026-12-09",
+      "dailyMealAllowance": 60,
+      "projectNumber": "PRJ-SAMPLE-5",
+      "exchangeRates": {
+        "GBP": 1.27
+      },
+      "exportedAt": 1796900000000,
+      "filedAt": 1796990000000,
+      "mealAllowanceCurrency": "USD"
+    },
+    {
+      "id": "fx5-r2",
+      "name": "Sample trip abroad",
+      "createdAt": 1796000000000,
+      "startDate": "",
+      "endDate": "",
+      "dailyMealAllowance": 45,
+      "mealAllowanceCurrency": "EUR"
+    }
+  ],
+  "expenses": [
+    {
+      "title": "Breakfast",
+      "merchant": "Example Kitchen",
+      "amount": 14.2,
+      "currency": "GBP",
+      "date": "2026-12-08",
+      "category": "Meals",
+      "notes": "Made-up sample note",
+      "createdAt": 1796500000000,
+      "id": "fx5-e1",
+      "reportId": "fx5-r1",
+      "position": 0,
+      "personalAmount": 2.5,
+      "imageId": "fx5-i1",
+      "extraImageIds": [
+        "fx5-i2"
+      ],
+      "time": "07:45"
+    },
+    {
+      "title": "No-receipt bus fare",
+      "merchant": "Sample Transit",
+      "amount": 0,
+      "currency": "USD",
+      "date": "2026-12-08",
+      "category": "Transport",
+      "notes": "",
+      "createdAt": 1796500000001,
+      "id": "fx5-e2",
+      "reportId": "fx5-r1",
+      "position": 1,
+      "personalAmount": 0,
+      "time": ""
+    },
+    {
+      "title": "Sample taxi",
+      "merchant": "Sample Cabs",
+      "amount": 23.5,
+      "currency": "USD",
+      "date": "2026-12-12",
+      "time": "18:30:15",
+      "category": "Transport",
+      "notes": "",
+      "createdAt": 1796600000000,
+      "id": "fx5-e3",
+      "reportId": "fx5-r2",
+      "position": 0,
+      "personalAmount": 0
+    }
+  ],
+  "images": [
+    {
+      "id": "fx5-i1",
+      "dataUrl": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAv/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCdABmX/9k="
+    },
+    {
+      "id": "fx5-i2",
+      "dataUrl": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAv/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCdABmX/9k="
+    }
+  ],
+  "profile": {
+    "name": "Sample Person",
+    "employeeId": "E-0000",
+    "costCenter": "CC-SAMPLE",
+    "projectNumber": "PRJ-SAMPLE-5",
+    "projects": [
+      "PRJ-SAMPLE-5"
+    ]
+  }
+}

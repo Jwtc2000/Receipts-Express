@@ -95,7 +95,7 @@ describe('creating a report', () => {
 
     await waitFor(() => expect(props.onOpenReport).toHaveBeenCalled())
     const saved = await db.getReport(props.onOpenReport.mock.calls[0][0])
-    expect(saved).toMatchObject({ name: 'Example conference', startDate: '2026-10-05', endDate: '2026-10-08', dailyMealAllowance: 55.5 })
+    expect(saved).toMatchObject({ name: 'Example conference', startDate: '2026-10-05', endDate: '2026-10-08', dailyMealAllowance: 55.5, mealAllowanceCurrency: 'USD' })
   })
 
   it('moves the end up to a later start', async () => {

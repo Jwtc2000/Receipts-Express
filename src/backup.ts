@@ -148,6 +148,8 @@ function isValidReport(v: unknown): v is FileReport {
     (v.dailyMealAllowance === undefined ||
       v.dailyMealAllowance === null ||
       (isFiniteNumber(v.dailyMealAllowance) && v.dailyMealAllowance >= 0)) &&
+    // Added in 1.29.0.
+    (v.mealAllowanceCurrency === undefined || typeof v.mealAllowanceCurrency === 'string') &&
     (v.projectNumber === undefined || typeof v.projectNumber === 'string') &&
     // Keyed by whatever an expense's currency field held, so only the rates
     // themselves are checked: see the list at the top of this section. A key
@@ -240,6 +242,7 @@ function pickReport(r: FileReport): Report {
     // closest the app can now come to no limit at all; the restore prompt
     // says so (counts.clearedAllowances).
     ...(isFiniteNumber(r.dailyMealAllowance) ? { dailyMealAllowance: r.dailyMealAllowance } : {}),
+    ...(r.mealAllowanceCurrency !== undefined ? { mealAllowanceCurrency: r.mealAllowanceCurrency } : {}),
     ...(r.projectNumber !== undefined ? { projectNumber: r.projectNumber } : {}),
     ...(r.exchangeRates !== undefined ? { exchangeRates: { ...r.exchangeRates } } : {}),
     ...(r.exportedAt !== undefined ? { exportedAt: r.exportedAt } : {}),

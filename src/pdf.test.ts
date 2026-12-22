@@ -100,6 +100,14 @@ async function summaryPageStrings(file: File): Promise<string[]> {
   return [...summary.matchAll(/\(((?:\\.|[^()\\])*)\)/g)].map((m) => m[1].replace(/\\(.)/g, '$1'))
 }
 
+/** Export a report, and return the strings on its summary page. */
+async function summaryOf(report: Report, expenses: Expense[]): Promise<string[]> {
+  const { exportReportPdf } = await import('./pdf')
+  const { shareOrDownloadFile } = await import('./share')
+  await exportReportPdf(report, expenses)
+  return summaryPageStrings((shareOrDownloadFile as ReturnType<typeof vi.fn>).mock.lastCall![0] as File)
+}
+
 beforeEach(() => {
   // jsdom doesn't implement these, and jsPDF elsewhere calls `new URL(...)`
   // internally — replacing the whole URL global (rather than patching just
@@ -131,24 +139,28 @@ describe('exportReportPdf', () => {
     const strings = await summaryPageStrings(file)
     // From the table's headings on: above them are the report's name, the
     // date it was generated and the accuracy note.
-    expect(strings.slice(strings.indexOf('DATE'))).toEqual([
-      'DATE', 'EXPENSE', 'CATEGORY', 'PAY BACK', 'AMOUNT',
+    expect(strings.slice(strings.indexOf('#'))).toEqual([
+      '#', 'DATE', 'EXPENSE', 'CATEGORY', 'PERSONAL', 'AMOUNT', 'IN USD',
       'PRE-TRIP', 'Sep 12, 2026', 'Food $0.00 used · $50.00 left',
-      'Sep 12, 2026', 'Flight', 'Travel', '—', '$412.30',
+      '1', 'Sep 12, 2026', 'Travel', '—', '$412.30', '$412.30', 'Flight', 'Example Air · No receipt',
       'DAY 1', 'Sep 14, 2026', 'Food $51.25 used · $1.25 over',
-      'Sep 14, 2026', 'Breakfast', 'Meals', '$3.40', '$18.40',
-      'Sep 14, 2026', 'Dinner', 'Meals', '—', '$36.25',
+      '2', 'Sep 14, 2026', 'Meals', '$3.40', '$18.40', '$18.40', 'Breakfast', 'Example Cafe · No receipt',
+      '3', 'Sep 14, 2026', 'Meals', '—', '$36.25', '$36.25', 'Dinner', 'Sample Grill · No receipt',
       'DAY 2', 'Sep 15, 2026', 'Food €22.00 used · €28.00 left',
-      'Sep 15, 2026', 'Lunch', 'Meals', '—', '€22.00',
-      'Sep 15, 2026', 'Hotel', 'Lodging', '€20.00', '€189.00',
+      '4', 'Sep 15, 2026', 'Meals', '—', '€22.00', '$24.20', 'Lunch', 'Example Brasserie · No receipt',
+      '5', 'Sep 15, 2026', 'Lodging', '€20.00', '€189.00', '$207.90', 'Hotel', 'Sample Hotel · No receipt',
       'DAY 3', 'Sep 16, 2026', 'Food not totalled · meals in more than one currency',
-      'Sep 16, 2026', 'Coffee', 'Meals', '—', '£4.50',
-      'Sep 16, 2026', 'Lunch', 'Meals', '—', '$5.02',
-      '—', 'Travel adapter', 'Supplies', '—', '$12.99',
-      'TOTAL', '$484.96 + €211.00 + £4.50',
-      'Employee pays credit card company', '$3.40 + €20.00',
-      'TOTAL (USD)', '$717.06',
-      'Excludes GBP — no exchange rate set',
+      '6', 'Sep 16, 2026', 'Meals', '—', '£4.50', 'No rate', 'Coffee', 'Example Roasters · No receipt',
+      '7', 'Sep 16, 2026', 'Meals', '—', '$5.02', '$5.02', 'Lunch', 'Sample Deli · No receipt',
+      'NO DATE',
+      '8', '—', 'Supplies', '—', '$12.99', '$12.99', 'Travel adapter', 'Example Store · No receipt',
+      'Total spent', '$484.96 + €211.00 + £4.50',
+      'Less personal charges, paid by the employee', '$3.40 + €20.00',
+      'Business total', '$481.56 + €191.00 + £4.50',
+      'In US dollars without GBP: $691.66',
+      'No exchange rate set for GBP, so the total is given in each currency.',
+      'Exchange rates entered by the employee: 1 EUR = 1.1 USD',
+      'Sample regional visit · Prepared with Fareleaf, fareleaf.com', 'Page 1 of 9',
     ])
   })
 
@@ -288,42 +300,43 @@ describe('exportReportPdf', () => {
     expect(await summaryPageProse(file)).toContain(ACCURACY_NOTE)
   })
 
-  it('omits the TOTAL (USD) line entirely for an all-USD report', async () => {
-    const { exportReportPdf } = await import('./pdf')
-    const { shareOrDownloadFile } = await import('./share')
-
-    await exportReportPdf(makeReport(), [makeExpense({ imageId: undefined, currency: 'USD' })])
-
-    const file = (shareOrDownloadFile as ReturnType<typeof vi.fn>).mock.calls[0][0] as File
-    const text = await pdfText(file)
-    // Only the plain grand-total line's "TOTAL" — no second "TOTAL (USD)" line.
-    expect(text.match(/TOTAL/g)?.length).toBe(1)
+  it('gives one business total, and no conversion, for an all-USD report', async () => {
+    const strings = await summaryOf(makeReport(), [makeExpense({ imageId: undefined })])
+    expect(strings.filter((s) => s === 'Business total')).toHaveLength(2)
+    expect(strings.filter((s) => s === '$12.50')).toHaveLength(3)
+    expect(strings.join(' ')).not.toMatch(/USD|US dollars|Personal/i)
   })
 
-  it('shows a converted TOTAL (USD) line using the report\'s manually-entered rate', async () => {
-    const { exportReportPdf } = await import('./pdf')
-    const { shareOrDownloadFile } = await import('./share')
-
-    await exportReportPdf(makeReport({ exchangeRates: { EUR: 1.08 } }), [
-      makeExpense({ imageId: undefined, currency: 'EUR', amount: 100 }),
+  it('converts with the rate set, for each expense and in the total', async () => {
+    const strings = await summaryOf(makeReport({ exchangeRates: { EUR: 1.08 } }), [
+      makeExpense({ imageId: undefined, currency: 'EUR', amount: 100, personalAmount: 10 }),
     ])
-
-    const file = (shareOrDownloadFile as ReturnType<typeof vi.fn>).mock.calls[0][0] as File
-    const text = await pdfText(file)
-    expect(text.match(/TOTAL/g)?.length).toBe(2)
-    expect(text).toContain('108.00') // 100 EUR * 1.08
+    expect(strings).toContain('IN USD')
+    expect(strings).toContain('$108.00')
+    expect(strings).toContain('$10.80')
+    expect(strings.filter((s) => s === '$97.20')).toHaveLength(2)
+    expect(strings).toContain('Exchange rates entered by the employee: 1 EUR = 1.08 USD')
   })
 
-  it('shows an "excludes" note instead of a wrong total when no rate is set for the currency used', async () => {
-    const { exportReportPdf } = await import('./pdf')
-    const { shareOrDownloadFile } = await import('./share')
+  it('gives the total in each currency when a rate is missing, never a partial one as the total', async () => {
+    const strings = await summaryOf(makeReport(), [makeExpense({ imageId: undefined, currency: 'EUR', amount: 100 })])
+    expect(strings).toContain('No rate')
+    expect(strings[strings.lastIndexOf('Business total') + 1]).toBe('€100.00')
+    expect(strings.join(' ')).not.toContain('$')
+    expect(strings).toContain('No exchange rate set for EUR, so the total is given in each currency.')
+  })
 
-    await exportReportPdf(makeReport(), [makeExpense({ imageId: undefined, currency: 'EUR', amount: 100 })])
+  it('carries the logo, the trip dates and page numbers', async () => {
+    const strings = await summaryOf(makeReport({ startDate: '2026-07-18', endDate: '2026-07-20' }), [
+      makeExpense({ imageId: undefined }),
+    ])
+    expect(strings).toContain('Jul 18, 2026 to Jul 20, 2026')
+    expect(strings).toContain('Page 1 of 2')
+  })
 
-    const file = (shareOrDownloadFile as ReturnType<typeof vi.fn>).mock.calls[0][0] as File
-    const text = await pdfText(file)
-    expect(text.match(/TOTAL/g)?.length).toBe(2)
-    expect(text).toContain('Excludes EUR')
-    expect(text).toContain('no exchange rate set')
+  it('uses US Letter where that is the usual paper, and A4 elsewhere', async () => {
+    const { paperFor } = await import('./pdf')
+    expect(['en-US', 'en', 'fr-CA', 'es-MX', undefined, 'not a locale'].map(paperFor)).toEqual(Array(6).fill('letter'))
+    expect(['en-GB', 'de', 'fr-FR', 'ja-JP'].map(paperFor)).toEqual(Array(4).fill('a4'))
   })
 })

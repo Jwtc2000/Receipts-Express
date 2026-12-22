@@ -1,25 +1,43 @@
 import type { jsPDF } from 'jspdf'
 import type { Report, Expense } from './types'
-import { formatMoney, formatTotal, formatDate, dayLabel, dayNumbersByDate, usdTotal } from './types'
+import { formatMoney, formatDate, dayLabel, dayNumbersByDate, tripRange } from './types'
 import { getImage } from './db'
 import { blobToDataURL, imageDimensions } from './image'
 import { getProfile, profileSummaryLines } from './profile'
-import { dayColor, contrastText } from './colors'
-import { foodBalanceForDate, formatFoodBalance, formatPersonalTotal } from './mealAllowance'
+import type { Rgb } from './colors'
+import { formatFoodBalance, reportFoodBalance } from './mealAllowance'
+import { expenseUsd, reportTotals } from './reportTotals'
 import { safeFileName, shareOrDownloadFile } from './share'
 import { pdfSafeText } from './pdfText'
+import { drawLogo, LOGO_RATIO } from './pdfLogo'
 
-const PAGE_W = 595.28 // A4 portrait, points
-const PAGE_H = 841.89
 const MARGIN = 48
+/** Nothing but the page footer is drawn below this distance from the bottom edge. */
+const FOOTER_H = 52
 
-const TEAL: [number, number, number] = [15, 118, 110]
-const SLATE: [number, number, number] = [51, 65, 85]
-const LIGHT: [number, number, number] = [241, 245, 249]
-const MUTED_GRAY: [number, number, number] = [163, 163, 163]
-const PAYBACK_ORANGE: [number, number, number] = [180, 83, 9]
-const BUN: [number, number, number] = [217, 119, 6]
-const PATTY: [number, number, number] = [120, 53, 15]
+// The app's palette, for paper: always these, whatever theme the app shows.
+const GREEN: Rgb = [20, 83, 45] // #14532d
+const GREEN_PALE: Rgb = [230, 240, 232] // #e6f0e8
+const CREAM: Rgb = [250, 246, 238] // #faf6ee
+const ACCENT: Rgb = [180, 83, 9] // #b45309
+const TEXT: Rgb = [28, 38, 32] // #1c2620
+const MUTED: Rgb = [92, 102, 95] // #5c665f
+const BORDER: Rgb = [230, 223, 209] // #e6dfd1
+
+/** Where US Letter is the everyday paper size. Everywhere else it is A4. */
+const LETTER_REGIONS = new Set([
+  'US', 'CA', 'MX', 'PH', 'PR', 'CL', 'CO', 'CR', 'DO', 'GT', 'HN', 'NI', 'PA', 'SV', 'VE',
+])
+
+/** The paper size for a locale, such as "en-US" (Letter) or "de-DE" (A4). */
+export function paperFor(locale: string | undefined): 'letter' | 'a4' {
+  try {
+    const region = locale ? new Intl.Locale(locale).maximize().region : undefined
+    return region && !LETTER_REGIONS.has(region) ? 'a4' : 'letter'
+  } catch {
+    return 'letter'
+  }
+}
 
 /**
  * The first line of `text` that fits in `width` at the current font, with an
@@ -34,38 +52,29 @@ function fitLine(doc: jsPDF, text: string, width: number): string {
   return `${first.trimEnd()}…`
 }
 
+/** Draw `text` right-aligned at `x`, in smaller type if it would be wider than `width`. */
+function drawFigure(doc: jsPDF, text: string, x: number, y: number, width: number): void {
+  const size = doc.getFontSize()
+  const drawn = doc.getTextWidth(text)
+  if (drawn > width) doc.setFontSize(Math.max(5, (size * width) / drawn))
+  doc.text(text, x, y, { align: 'right' })
+  doc.setFontSize(size)
+}
+
 /** A "no receipt" glyph — a crossed-out circle, drawn with jsPDF's vector
  * primitives rather than a raster asset so it stays crisp at any size. */
 function drawNoReceiptIcon(doc: jsPDF, cx: number, cy: number, radius: number): void {
-  doc.setDrawColor(...MUTED_GRAY)
+  doc.setDrawColor(...MUTED)
   doc.setLineWidth(Math.max(0.75, radius * 0.14))
   doc.circle(cx, cy, radius, 'S')
   const d = radius * Math.SQRT1_2
   doc.line(cx - d, cy + d, cx + d, cy - d)
 }
 
-/** A small burger glyph (bun/patty/bun) marking Meals-category rows,
- * drawn with jsPDF's vector primitives rather than a raster asset. */
-function drawMealIcon(doc: jsPDF, cx: number, cy: number, size: number): void {
-  const w = size
-  const h = size * 0.72
-  const x = cx - w / 2
-  const barH = h * 0.3
-  const gap = h * 0.1
-  let yy = cy - h / 2
-  doc.setFillColor(...BUN)
-  doc.roundedRect(x, yy, w, barH, barH / 2, barH / 2, 'F')
-  yy += barH + gap
-  doc.setFillColor(...PATTY)
-  doc.rect(x, yy, w, barH * 0.7, 'F')
-  yy += barH * 0.7 + gap
-  doc.setFillColor(...BUN)
-  doc.roundedRect(x, yy, w, barH, barH / 2, barH / 2, 'F')
-}
-
 /**
- * Build the report PDF: a summary page with every expense and the grand
- * total, followed by one full page per receipt image with its details below.
+ * Build the report PDF: a summary with every expense and the totals, followed
+ * by one full page per receipt image with its details below. Each expense has
+ * the same number in the summary and on its receipt page.
  */
 export async function exportReportPdf(report: Report, expenses: Expense[]): Promise<boolean> {
   // Loaded on demand, like pdfReceipt.ts's PDF.js — jsPDF is sizeable and its
@@ -73,7 +82,11 @@ export async function exportReportPdf(report: Report, expenses: Expense[]): Prom
   // import would ship it to every app launch even for someone who never
   // exports a PDF that session.
   const { jsPDF } = await import('jspdf')
-  const doc = new jsPDF({ unit: 'pt', format: 'a4' })
+  const doc = new jsPDF({ unit: 'pt', format: paperFor(globalThis.navigator?.language) })
+  const PAGE_W = doc.internal.pageSize.getWidth()
+  const PAGE_H = doc.internal.pageSize.getHeight()
+  const RIGHT = PAGE_W - MARGIN
+  const CONTENT_W = RIGHT - MARGIN
   // Every string drawn or measured below goes through pdfSafeText first. It
   // is done here, at the two entry points, rather than at each call, so that
   // a line added later cannot forget it (see pdfText.ts for what goes wrong).
@@ -88,24 +101,75 @@ export async function exportReportPdf(report: Report, expenses: Expense[]): Prom
   // "INR 1,234.56", and a title fitted against the narrower one overlapped it.
   const textWidth = doc.getTextWidth.bind(doc) as (text: string) => number
   ;(doc as { getTextWidth: unknown }).getTextWidth = (text: string) => textWidth(pdfSafeText(text))
-  const totalDisplay = formatTotal(expenses)
+  const setType = (style: 'normal' | 'bold', size: number, color: Rgb) => {
+    doc.setFont('helvetica', style)
+    doc.setFontSize(size)
+    doc.setTextColor(...color)
+  }
+  const totals = reportTotals(report, expenses)
+  const hasPersonal = totals.personal !== null
+  const hasForeign = totals.rates.length > 0 || totals.missingRates.length > 0
 
   // ---------- Summary page ----------
-  doc.setFillColor(...TEAL)
-  doc.rect(0, 0, PAGE_W, 110, 'F')
-  doc.setTextColor(255, 255, 255)
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(24)
-  doc.text('Expense Report', MARGIN, 52)
-  doc.setFontSize(14)
-  doc.setFont('helvetica', 'normal')
-  doc.text(fitLine(doc, report.name, PAGE_W - 2 * MARGIN), MARGIN, 76)
-  doc.setFontSize(10)
-  doc.text(
-    `Generated ${new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}  ·  ${expenses.length} expense${expenses.length === 1 ? '' : 's'}`,
-    MARGIN,
-    94,
-  )
+  doc.setFillColor(...GREEN)
+  doc.rect(0, 0, PAGE_W, 6, 'F')
+  const logoH = 26
+  drawLogo(doc, RIGHT - logoH * LOGO_RATIO, 26, logoH, GREEN, ACCENT)
+
+  setType('bold', 10, GREEN)
+  doc.text('Expense Report', MARGIN, 44)
+  setType('bold', 21, TEXT)
+  doc.text(fitLine(doc, report.name, CONTENT_W), MARGIN, 78)
+  const range = tripRange(report, expenses)
+  if (range.start) {
+    setType('normal', 11, MUTED)
+    doc.text(
+      range.end === range.start ? formatDate(range.start) : `${formatDate(range.start)} to ${formatDate(range.end)}`,
+      MARGIN,
+      96,
+    )
+  }
+
+  // Who and what it is for on the left, the figure to approve on the right.
+  // The report's own project number wins over the profile default when set.
+  const facts = [
+    ...profileSummaryLines(getProfile(), report.projectNumber).map((line): [string, string] => {
+      const at = line.indexOf(': ')
+      return [line.slice(0, at), line.slice(at + 2)]
+    }),
+    ['Expenses', String(expenses.length)] as [string, string],
+    [
+      'Prepared',
+      new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
+    ] as [string, string],
+  ]
+  const factRows = Math.ceil(facts.length / 2)
+  const boxTop = 114
+  // One line per currency when they do not fit side by side at a size that
+  // still reads as the headline.
+  const totalW = 176
+  setType('bold', 20, GREEN)
+  const headline = doc.getTextWidth(totals.business) <= totalW * 1.4 ? [totals.business] : totals.business.split(' + ')
+  const boxH = Math.max(66, factRows * 28 + 14, 40 + headline.length * 16)
+  doc.setFillColor(...CREAM)
+  doc.roundedRect(MARGIN, boxTop, CONTENT_W, boxH, 6, 6, 'F')
+  const factW = (CONTENT_W - totalW - 36) / 2
+  facts.forEach(([label, value], i) => {
+    const x = MARGIN + 14 + (i % 2) * factW
+    const top = boxTop + 19 + Math.floor(i / 2) * 28
+    setType('normal', 7.5, MUTED)
+    doc.text(label, x, top)
+    setType('bold', 9.5, TEXT)
+    doc.text(fitLine(doc, value, factW - 10), x, top + 12)
+  })
+  setType('normal', 8.5, MUTED)
+  doc.text('Business total', RIGHT - 14, boxTop + 24, { align: 'right' })
+  setType('bold', 20, GREEN)
+  if (headline.length === 1) drawFigure(doc, headline[0], RIGHT - 14, boxTop + 47, totalW)
+  else {
+    doc.setFontSize(12)
+    headline.forEach((line, i) => drawFigure(doc, line, RIGHT - 14, boxTop + 42 + i * 16, totalW))
+  }
 
   // The exported PDF is read by someone the app never meets — an expense
   // approver, a bookkeeper, an auditor — who never opened Fareleaf
@@ -113,157 +177,146 @@ export async function exportReportPdf(report: Report, expenses: Expense[]): Prom
   // by the user or read off a photograph by OCR, and nothing checks either
   // against the receipt. This line is the only place that reaches that
   // reader, which is why it sits on the summary page and not in a settings
-  // screen. Kept directly under the generated-date line so it is read with
-  // the header rather than found later.
+  // screen. Kept directly under the header so it is read with it rather than
+  // found later.
   const ACCURACY_NOTE =
     'Amounts and dates are user-entered or machine-extracted from receipt images and are not independently verified. Check against the original receipts.'
-  doc.setTextColor(...MUTED_GRAY)
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(8)
-  const accuracyLines = doc.splitTextToSize(ACCURACY_NOTE, PAGE_W - 2 * MARGIN) as string[]
-  doc.text(accuracyLines, MARGIN, 126)
-  const accuracyBottom = 126 + (accuracyLines.length - 1) * 10
+  setType('normal', 7.5, MUTED)
+  const accuracyLines = doc.splitTextToSize(ACCURACY_NOTE, CONTENT_W) as string[]
+  const accuracyTop = boxTop + boxH + 16
+  doc.text(accuracyLines, MARGIN, accuracyTop)
+  let y = accuracyTop + (accuracyLines.length - 1) * 9 + 26
 
-  // Optional profile attributes (name, employee ID, cost center, project
-  // number) — only takes up space on the page when at least one is set. The
-  // report's own project number wins over the profile default when set.
-  let y = accuracyBottom + 26
-  const profileLine = profileSummaryLines(getProfile(), report.projectNumber).join('   ·   ')
-  if (profileLine) {
-    doc.setTextColor(...SLATE)
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(9)
-    const profileLines = doc.splitTextToSize(profileLine, PAGE_W - 2 * MARGIN) as string[]
-    const profileTop = accuracyBottom + 20
-    doc.text(profileLines, MARGIN, profileTop)
-    y = profileTop + profileLines.length * 11 + 22
-  }
-
-  // Table header
-  const cols = {
-    date: MARGIN,
-    title: MARGIN + 90,
-    category: MARGIN + 255,
-    payback: MARGIN + 415,
-    amount: PAGE_W - MARGIN,
-  }
+  // Table. The Personal and USD columns are there only when the report has
+  // something to put in them.
+  const FIGURE_W = 70
+  const amountX = RIGHT - 8 - (hasForeign ? FIGURE_W : 0)
+  const personalX = amountX - FIGURE_W
+  const categoryX = amountX - (hasPersonal ? FIGURE_W : 0) - FIGURE_W - 62
+  const cols = { number: MARGIN + 8, date: MARGIN + 28, title: MARGIN + 94, category: categoryX }
+  const titleW = categoryX - cols.title - 8
   const drawTableHeader = () => {
-    doc.setFillColor(...LIGHT)
-    doc.rect(MARGIN - 8, y - 14, PAGE_W - 2 * (MARGIN - 8), 22, 'F')
-    doc.setTextColor(...SLATE)
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(9)
+    doc.setFillColor(...GREEN)
+    doc.rect(MARGIN, y - 14, CONTENT_W, 22, 'F')
+    setType('bold', 8, [255, 255, 255])
+    doc.text('#', cols.number, y)
     doc.text('DATE', cols.date, y)
     doc.text('EXPENSE', cols.title, y)
     doc.text('CATEGORY', cols.category, y)
-    doc.text('PAY BACK', cols.payback, y, { align: 'right' })
-    doc.text('AMOUNT', cols.amount, y, { align: 'right' })
+    if (hasPersonal) doc.text('PERSONAL', personalX, y, { align: 'right' })
+    doc.text('AMOUNT', amountX, y, { align: 'right' })
+    if (hasForeign) doc.text('IN USD', RIGHT - 8, y, { align: 'right' })
     y += 24
   }
   drawTableHeader()
 
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(10)
   const dayNumberByDate = dayNumbersByDate(expenses, report.startDate)
-  let previousDate: string | null = null
   expenses.forEach((e, i) => {
-    const dayNumber = e.date ? dayNumberByDate.get(e.date) : undefined
-    const needsDayDivider = dayNumber !== undefined && e.date !== previousDate
-    if (e.date) previousDate = e.date
-    const foodBalance =
-      needsDayDivider && dayNumber !== undefined && report.dailyMealAllowance
-        ? foodBalanceForDate(expenses, e.date, report.dailyMealAllowance)
-        : null
-    const dividerH = needsDayDivider ? (foodBalance ? 32 : 20) : 0
+    const opensGroup = i === 0 || e.date !== expenses[i - 1].date
+    // What the row says under its title: who was paid, and a missing receipt.
+    const title = e.title || e.merchant || 'Untitled expense'
+    const under = [e.merchant && e.merchant !== title ? e.merchant : '', e.imageId ? '' : 'No receipt']
+      .filter(Boolean)
+      .join(' · ')
+    const rowH = under ? 28 : 20
 
-    if (y + dividerH > PAGE_H - 110) {
+    if (y + (opensGroup ? 24 : 0) + rowH > PAGE_H - FOOTER_H) {
       doc.addPage()
       y = MARGIN + 14
       drawTableHeader()
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(10)
     }
 
-    if (needsDayDivider) {
-      const bg = dayColor(dayNumber)
-      doc.setFillColor(...bg)
-      doc.rect(MARGIN - 8, y - 14, PAGE_W - 2 * (MARGIN - 8), dividerH, 'F')
-      doc.setTextColor(...contrastText(bg))
-      doc.setFont('helvetica', 'bold')
-      doc.setFontSize(9)
-      doc.text(dayLabel(dayNumber).toUpperCase(), cols.date, y)
-      doc.text(formatDate(e.date), cols.title, y)
-      if (foodBalance) {
-        doc.setFont('helvetica', 'normal')
-        doc.setFontSize(8)
-        doc.text(formatFoodBalance(foodBalance), cols.date, y + 13)
+    if (opensGroup) {
+      const dayNumber = dayNumberByDate.get(e.date)
+      doc.setFillColor(...GREEN_PALE)
+      doc.rect(MARGIN, y - 14, CONTENT_W, 20, 'F')
+      setType('bold', 8.5, GREEN)
+      if (dayNumber === undefined) {
+        doc.text('NO DATE', cols.number, y)
+      } else {
+        doc.text(dayLabel(dayNumber).toUpperCase(), cols.number, y)
+        doc.text(formatDate(e.date), cols.title, y)
+        const food = reportFoodBalance(report, expenses, e.date)
+        if (food) {
+          setType(food.over ? 'bold' : 'normal', 8, food.over ? ACCENT : MUTED)
+          doc.text(formatFoodBalance(food), RIGHT - 8, y, { align: 'right' })
+        }
       }
-      y += dividerH
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(10)
+      y += 24
+    } else {
+      doc.setDrawColor(...BORDER)
+      doc.setLineWidth(0.5)
+      doc.line(MARGIN, y - 13, RIGHT, y - 13)
     }
 
-    if (i % 2 === 1) {
-      doc.setFillColor(250, 250, 250)
-      doc.rect(MARGIN - 8, y - 12, PAGE_W - 2 * (MARGIN - 8), 20, 'F')
-    }
-    doc.setTextColor(...SLATE)
+    setType('normal', 9, MUTED)
+    doc.text(String(i + 1), cols.number, y)
     doc.text(formatDate(e.date), cols.date, y)
-    if (e.category === 'Meals') drawMealIcon(doc, cols.title - 20, y - 3, 8)
-    if (!e.imageId) drawNoReceiptIcon(doc, cols.title - 9, y - 3, 3.5)
-    const title = e.title || e.merchant || 'Untitled expense'
-    doc.text(doc.splitTextToSize(title, 155)[0] ?? '', cols.title, y)
-    doc.text(e.category, cols.category, y)
-    const payback = e.personalAmount && e.personalAmount > 0 ? formatMoney(e.personalAmount, e.currency) : '—'
-    doc.text(payback, cols.payback, y, { align: 'right' })
-    doc.text(formatMoney(e.amount, e.currency), cols.amount, y, { align: 'right' })
-    y += 20
+    doc.text(fitLine(doc, e.category, 60), cols.category, y)
+    if (hasPersonal) {
+      drawFigure(doc, e.personalAmount ? formatMoney(e.personalAmount, e.currency) : '—', personalX, y, FIGURE_W - 6)
+    }
+    setType(hasForeign ? 'normal' : 'bold', 9, TEXT)
+    drawFigure(doc, formatMoney(e.amount, e.currency), amountX, y, FIGURE_W - 6)
+    if (hasForeign) {
+      const usd = expenseUsd(e, report)
+      setType(usd ? 'bold' : 'normal', 9, usd ? TEXT : ACCENT)
+      drawFigure(doc, usd ?? 'No rate', RIGHT - 8, y, FIGURE_W - 6)
+    }
+    setType('bold', 9, TEXT)
+    doc.text(fitLine(doc, title, titleW), cols.title, y)
+    if (under) {
+      setType('normal', 7.5, e.imageId ? MUTED : ACCENT)
+      doc.text(fitLine(doc, under, titleW), cols.title, y + 10)
+    }
+    y += rowH
   })
 
-  // Grand total
-  y += 8
-  doc.setDrawColor(...TEAL)
-  doc.setLineWidth(1.5)
-  doc.line(MARGIN - 8, y - 6, PAGE_W - MARGIN + 8, y - 6)
-  y += 14
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(13)
-  doc.setTextColor(...TEAL)
-  doc.text('TOTAL', cols.title, y)
-  doc.text(totalDisplay, cols.amount, y, { align: 'right' })
-
-  const personalTotal = formatPersonalTotal(expenses)
-  if (personalTotal) {
-    y += 20
-    doc.setFontSize(11)
-    doc.setTextColor(...PAYBACK_ORANGE)
-    doc.text('Employee pays credit card company', cols.title, y)
-    doc.text(personalTotal, cols.amount, y, { align: 'right' })
+  // Totals: what was spent, less the employee's own charges.
+  const totalLines: [string, string][] = []
+  if (hasForeign || hasPersonal) totalLines.push(['Total spent', totals.spent])
+  if (totals.spentUsd) totalLines.push(['Total spent in US dollars', totals.spentUsd])
+  if (totals.personal) totalLines.push(['Less personal charges, paid by the employee', totals.personal])
+  const notes: string[] = []
+  if (totals.partialUsd) {
+    notes.push(`In US dollars without ${totals.missingRates.join(', ')}: ${totals.partialUsd}`)
   }
-
-  // FOREIGN -> USD total, using the manually-entered rates from the Report
-  // Menu (see types.ts's usdTotal — this app makes no network calls, so
-  // there is no live rate to fetch). Only shown when the report actually
-  // has a non-USD expense; an all-USD report's TOTAL line above already is
-  // the USD total.
-  const foreignCurrencyCount = new Set(
-    expenses.map((e) => e.currency.trim().toUpperCase()).filter((c) => c && c !== 'USD'),
-  ).size
-  if (foreignCurrencyCount > 0) {
-    const converted = usdTotal(expenses, report.exchangeRates)
-    y += 20
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(11)
-    doc.setTextColor(...SLATE)
-    doc.text('TOTAL (USD)', cols.title, y)
-    doc.text(formatMoney(converted.total, 'USD'), cols.amount, y, { align: 'right' })
-    if (converted.missingRates.length > 0) {
-      y += 13
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(8)
-      doc.setTextColor(...MUTED_GRAY)
-      doc.text(`Excludes ${converted.missingRates.join(', ')} — no exchange rate set`, cols.title, y)
-    }
+  if (totals.missingRates.length > 0) {
+    notes.push(`No exchange rate set for ${totals.missingRates.join(', ')}, so the total is given in each currency.`)
+  }
+  if (totals.rates.length > 0) {
+    notes.push(...(doc.splitTextToSize(`Exchange rates entered by the employee: ${totals.rates.join(', ')}`, CONTENT_W - 28) as string[]))
+  }
+  const totalsH = 44 + totalLines.length * 17 + notes.length * 11
+  if (y + totalsH > PAGE_H - FOOTER_H) {
+    doc.addPage()
+    y = MARGIN + 14
+  }
+  y -= 4
+  doc.setFillColor(...CREAM)
+  doc.roundedRect(MARGIN, y, CONTENT_W, totalsH, 6, 6, 'F')
+  y += 20
+  for (const [label, value] of totalLines) {
+    setType('normal', 9.5, MUTED)
+    doc.text(label, MARGIN + 14, y)
+    setType('normal', 9.5, TEXT)
+    drawFigure(doc, value, RIGHT - 8, y, CONTENT_W - 240)
+    y += 17
+  }
+  if (totalLines.length > 0) {
+    doc.setDrawColor(...GREEN)
+    doc.setLineWidth(1)
+    doc.line(MARGIN + 14, y - 10, RIGHT - 8, y - 10)
+  }
+  y += 7
+  setType('bold', 13, GREEN)
+  doc.text('Business total', MARGIN + 14, y)
+  drawFigure(doc, totals.business, RIGHT - 8, y, CONTENT_W - 140)
+  y += 14
+  setType('normal', 7.5, MUTED)
+  for (const note of notes) {
+    doc.text(note, MARGIN + 14, y)
+    y += 11
   }
 
   // ---------- One PDF page per receipt page ----------
@@ -272,66 +325,37 @@ export async function exportReportPdf(report: Report, expenses: Expense[]): Prom
   // its own full page here, in receipt order, so nothing is cropped or
   // merged into a page too small to hold it.
   for (const [index, expense] of expenses.entries()) {
-    const pageImageIds = [expense.imageId, ...(expense.extraImageIds ?? [])].filter(
-      (id): id is string => !!id,
-    )
+    const pageImageIds = [expense.imageId, ...(expense.extraImageIds ?? [])].filter((id): id is string => !!id)
     const totalPages = Math.max(pageImageIds.length, 1)
+    const title = expense.title || expense.merchant || 'Untitled expense'
 
     for (let p = 0; p < totalPages; p++) {
       doc.addPage()
       const isLastPage = p === totalPages - 1
 
-      // Header strip
-      doc.setFillColor(...LIGHT)
-      doc.rect(0, 0, PAGE_W, 40, 'F')
-      doc.setTextColor(...SLATE)
-      doc.setFont('helvetica', 'bold')
-      doc.setFontSize(11)
-      const receiptLabel =
-        totalPages > 1
-          ? `Receipt ${index + 1} of ${expenses.length}  ·  page ${p + 1} of ${totalPages}`
-          : `Receipt ${index + 1} of ${expenses.length}`
-      doc.setFont('helvetica', 'normal')
-      const labelWidth = doc.getTextWidth(receiptLabel)
-      doc.setFont('helvetica', 'bold')
-      doc.text(
-        fitLine(doc, expense.title || expense.merchant || 'Untitled expense', PAGE_W - 2 * MARGIN - labelWidth - 16),
-        MARGIN,
-        25,
-      )
-      doc.setFont('helvetica', 'normal')
-      doc.text(receiptLabel, PAGE_W - MARGIN, 25, { align: 'right' })
-
-      // Day banner, matching the summary table's day dividers
+      // Header strip: the day it belongs to, and its number in the summary.
+      doc.setFillColor(...GREEN)
+      doc.rect(0, 0, PAGE_W, 6, 'F')
       const dayNumber = expense.date ? dayNumberByDate.get(expense.date) : undefined
-      const pageFoodBalance =
-        dayNumber !== undefined && report.dailyMealAllowance
-          ? foodBalanceForDate(expenses, expense.date, report.dailyMealAllowance)
-          : null
-      let contentTop = 56
-      if (dayNumber !== undefined) {
-        const bannerH = pageFoodBalance ? 32 : 20
-        const bg = dayColor(dayNumber)
-        doc.setFillColor(...bg)
-        doc.rect(0, 40, PAGE_W, bannerH, 'F')
-        doc.setTextColor(...contrastText(bg))
-        doc.setFont('helvetica', 'bold')
-        doc.setFontSize(9)
-        doc.text(dayLabel(dayNumber).toUpperCase(), MARGIN, 40 + 14)
-        doc.setFont('helvetica', 'normal')
-        doc.text(formatDate(expense.date), MARGIN + 55, 40 + 14)
-        if (pageFoodBalance) {
-          doc.setFontSize(8)
-          doc.text(formatFoodBalance(pageFoodBalance), MARGIN, 40 + 26)
-        }
-        contentTop = 40 + bannerH + 16
-      }
+      setType('bold', 9, GREEN)
+      doc.text(
+        dayNumber === undefined ? 'NO DATE' : `${dayLabel(dayNumber).toUpperCase()}  ·  ${formatDate(expense.date)}`,
+        MARGIN,
+        32,
+      )
+      setType('normal', 9, MUTED)
+      doc.text(
+        `Expense ${index + 1} of ${expenses.length}${totalPages > 1 ? `  ·  page ${p + 1} of ${totalPages}` : ''}`,
+        RIGHT,
+        32,
+        { align: 'right' },
+      )
 
       // Receipt image, as large as fits above the details block. Only the
       // last page of a multi-page receipt carries the details block below
       // it, so every other page gets the full page height for the image.
-      const detailsTop = isLastPage ? PAGE_H - 150 : PAGE_H - MARGIN
-      const imgArea = { x: MARGIN, y: contentTop, w: PAGE_W - 2 * MARGIN, h: detailsTop - contentTop - 16 }
+      const detailsTop = isLastPage ? PAGE_H - 160 : PAGE_H - FOOTER_H + 16
+      const imgArea = { x: MARGIN, y: 46, w: CONTENT_W, h: detailsTop - 46 - 16 }
       const stored = pageImageIds[p] ? await getImage(pageImageIds[p]) : undefined
       if (stored) {
         const dataUrl = await blobToDataURL(stored.blob)
@@ -342,63 +366,69 @@ export async function exportReportPdf(report: Report, expenses: Expense[]): Prom
         const scale = Math.min(imgArea.w / dim.width, imgArea.h / dim.height)
         const w = dim.width * scale
         const h = dim.height * scale
-        const x = imgArea.x + (imgArea.w - w) / 2
-        const y = imgArea.y + (imgArea.h - h) / 2
-        doc.addImage(dataUrl, 'JPEG', x, y, w, h)
+        doc.addImage(dataUrl, 'JPEG', imgArea.x + (imgArea.w - w) / 2, imgArea.y + (imgArea.h - h) / 2, w, h)
       } else {
         const centerX = PAGE_W / 2
         const centerY = imgArea.y + imgArea.h / 2 - 24
         drawNoReceiptIcon(doc, centerX, centerY, 36)
-        doc.setTextColor(...MUTED_GRAY)
-        doc.setFont('helvetica', 'normal')
-        doc.setFontSize(12)
+        setType('normal', 12, MUTED)
         doc.text('No receipt image', centerX, centerY + 56, { align: 'center' })
       }
 
       if (!isLastPage) continue
 
       // Details block
-      doc.setDrawColor(...TEAL)
-      doc.setLineWidth(2)
-      doc.line(MARGIN, detailsTop, PAGE_W - MARGIN, detailsTop)
+      doc.setDrawColor(...GREEN)
+      doc.setLineWidth(1)
+      doc.line(MARGIN, detailsTop, RIGHT, detailsTop)
 
       let dy = detailsTop + 24
-      doc.setTextColor(...TEAL)
-      doc.setFont('helvetica', 'bold')
-      doc.setFontSize(15)
       const amountText = formatMoney(expense.amount, expense.currency)
+      setType('bold', 14, TEXT)
       const amountWidth = doc.getTextWidth(amountText)
+      doc.text(fitLine(doc, title, CONTENT_W - amountWidth - 16), MARGIN, dy)
+      setType('bold', 14, GREEN)
+      doc.text(amountText, RIGHT, dy, { align: 'right' })
+
+      dy += 18
+      setType('normal', 9.5, MUTED)
+      const isForeign = (expense.currency.trim().toUpperCase() || 'USD') !== 'USD'
+      const aside = [
+        isForeign ? (expenseUsd(expense, report) ?? 'No exchange rate') : null,
+        expense.personalAmount ? `${formatMoney(expense.personalAmount, expense.currency)} personal` : null,
+      ]
+        .filter(Boolean)
+        .join('  ·  ')
+      if (aside) doc.text(aside, RIGHT, dy, { align: 'right' })
+      const parts = [expense.merchant !== title ? expense.merchant : null, formatDate(expense.date), expense.category]
       doc.text(
-        fitLine(doc, expense.title || expense.merchant || 'Untitled expense', PAGE_W - 2 * MARGIN - amountWidth - 16),
+        fitLine(doc, parts.filter(Boolean).join('  ·  '), CONTENT_W - doc.getTextWidth(aside) - 16),
         MARGIN,
         dy,
       )
-      doc.setTextColor(...SLATE)
-      doc.setFontSize(15)
-      doc.text(amountText, PAGE_W - MARGIN, dy, { align: 'right' })
-
-      dy += 22
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(10)
-      const parts = [
-        expense.merchant && expense.merchant !== expense.title ? expense.merchant : null,
-        formatDate(expense.date),
-        expense.category,
-      ].filter(Boolean)
-      doc.text(parts.join('   ·   '), MARGIN, dy)
 
       if (expense.notes) {
-        dy += 18
-        doc.setTextColor(100, 116, 139)
-        // As many lines as fit above the bottom margin, not a fixed three,
-        // and an ellipsis when some still had to be left off.
-        const noteLines = doc.splitTextToSize(expense.notes, PAGE_W - 2 * MARGIN) as string[]
-        const room = Math.max(1, Math.floor((PAGE_H - MARGIN - dy) / 12) + 1)
+        dy += 17
+        setType('normal', 9.5, TEXT)
+        // As many lines as fit above the footer, not a fixed three, and an
+        // ellipsis when some still had to be left off.
+        const noteLines = doc.splitTextToSize(expense.notes, CONTENT_W) as string[]
+        const room = Math.max(1, Math.floor((PAGE_H - FOOTER_H - dy) / 12) + 1)
         const shown = noteLines.slice(0, room)
         if (noteLines.length > room) shown[room - 1] = `${shown[room - 1].trimEnd()}…`
         doc.text(shown, MARGIN, dy)
       }
     }
+  }
+
+  // ---------- Footer, once the number of pages is known ----------
+  const pageCount = doc.getNumberOfPages()
+  for (let page = 1; page <= pageCount; page++) {
+    doc.setPage(page)
+    setType('normal', 7.5, MUTED)
+    const pageLabel = `Page ${page} of ${pageCount}`
+    doc.text(fitLine(doc, `${report.name}  ·  Prepared with Fareleaf, fareleaf.com`, CONTENT_W - 80), MARGIN, PAGE_H - 24)
+    doc.text(pageLabel, RIGHT, PAGE_H - 24, { align: 'right' })
   }
 
   const safeName = safeFileName(report.name, 'expense_report')

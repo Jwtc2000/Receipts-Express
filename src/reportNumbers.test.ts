@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildExpenseCsv } from './csv'
-import { businessAmount, foodBalanceForDate, formatFoodBalance, formatPersonalTotal } from './mealAllowance'
+import { businessAmount, foodBalanceForDate, formatFoodBalance, formatPersonalTotal, reportFoodBalance } from './mealAllowance'
+import { reportTotals } from './reportTotals'
 import { SAMPLE_EXPENSES, SAMPLE_REPORT } from './test/sampleReport'
 import { dayLabel, dayNumbersByDate, formatMoney, formatTotal, sortExpensesByDate, usdTotal } from './types'
 
@@ -47,6 +48,28 @@ describe('the figures on the sample report', () => {
     expect(day('2026-09-14')).toBe('Food $51.25 used · $1.25 over')
     expect(day('2026-09-15')).toBe('Food €22.00 used · €28.00 left')
     expect(day('2026-09-16')).toBe('Food not totalled · meals in more than one currency')
+  })
+
+  it('measures them in US dollars once the allowance is set to USD', () => {
+    const day = (date: string) =>
+      formatFoodBalance(reportFoodBalance({ ...SAMPLE_REPORT, mealAllowanceCurrency: 'USD' }, expenses, date)!)
+    expect(day('2026-09-14')).toBe('Food $51.25 used · $1.25 over')
+    expect(day('2026-09-15')).toBe('Food $24.20 used · $25.80 left')
+    expect(day('2026-09-16')).toBe('Food not totalled · no exchange rate for GBP')
+  })
+
+  it('takes personal charges off the total', () => {
+    expect(reportTotals(SAMPLE_REPORT, expenses)).toMatchObject({
+      business: '$481.56 + €191.00 + £4.50',
+      partialUsd: '$691.66',
+      missingRates: ['GBP'],
+    })
+    expect(reportTotals({ exchangeRates: { EUR: 1.1, GBP: 1.25 } }, expenses)).toMatchObject({
+      spentUsd: '$722.69',
+      personal: '$25.40',
+      business: '$697.29',
+      partialUsd: null,
+    })
   })
 
   it('labels the days from the trip start', () => {

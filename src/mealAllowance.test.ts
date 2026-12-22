@@ -158,3 +158,34 @@ describe('personalTotalsByCurrency / formatPersonalTotal', () => {
     expect(formatPersonalTotal(expenses)).toBeNull()
   })
 })
+
+describe('an allowance with a currency', () => {
+  const lunch = makeExpense({ amount: 24.6, currency: 'CAD' })
+  const text = (expenses: Expense[], currency: string, rates?: Record<string, number>) =>
+    formatFoodBalance(foodBalanceForDate(expenses, '2026-07-18', 60, currency, rates))
+
+  it('converts a meal in another currency before counting it', () => {
+    expect(text([lunch], 'USD', { CAD: 0.72 })).toBe('Food $17.71 used · $42.29 left')
+  })
+
+  it('totals a day with meals in several currencies', () => {
+    expect(text([lunch, makeExpense({ id: 'b', amount: 50 })], 'USD', { CAD: 0.72 })).toBe('Food $67.71 used · $7.71 over')
+  })
+
+  it('goes through US dollars for an allowance in a third currency', () => {
+    expect(text([makeExpense({ amount: 22 })], 'EUR', { EUR: 1.1 })).toBe('Food €20.00 used · €40.00 left')
+  })
+
+  it('needs no rate when the meals are in its own currency', () => {
+    expect(text([makeExpense({ amount: 22, currency: 'EUR' })], 'EUR')).toBe('Food €22.00 used · €38.00 left')
+  })
+
+  it('gives no figure without a rate, and says which one is missing', () => {
+    expect(text([lunch], 'USD')).toBe('Food not totalled · no exchange rate for CAD')
+    expect(text([makeExpense()], 'EUR')).toBe('Food not totalled · no exchange rate for EUR')
+  })
+
+  it('shows the whole allowance, in its currency, on a day with no meals', () => {
+    expect(text([], 'EUR')).toBe('Food €0.00 used · €60.00 left')
+  })
+})

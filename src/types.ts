@@ -9,6 +9,13 @@ export interface Report {
   /** Per-day cap on reimbursable Meals spending; unset/0 disables the food-balance feature. */
   dailyMealAllowance?: number
   /**
+   * Currency the allowance is in, as a three-letter code. Meals in another
+   * currency are converted with `exchangeRates` before they are counted.
+   * Added in 1.29.0. Unset, as in every earlier report, the allowance is read
+   * as being in whatever currency a day's meals are in.
+   */
+  mealAllowanceCurrency?: string
+  /**
    * Project number this report is charged to, picked from the saved list in
    * the profile. Unset falls back to the profile's default project number.
    */
@@ -102,6 +109,15 @@ export function formatTotal(expenses: { amount: number; currency: string }[]): s
   }
   return [...totals].map(([currency, amount]) => formatMoney(amount, currency)).join(' + ')
 }
+
+const CURRENCY_CODE_RE = /^[A-Z]{3}$/
+
+/** True for a currency code as it is stored: three capital letters, as in USD, EUR or GBP. */
+export function isCurrencyCode(v: string): boolean {
+  return CURRENCY_CODE_RE.test(v)
+}
+
+export const CURRENCY_CODE_MESSAGE = 'Enter the three-letter currency code, such as USD, EUR or GBP.'
 
 export interface UsdTotal {
   /** Sum of every USD expense plus every rated foreign-currency total, converted. */
