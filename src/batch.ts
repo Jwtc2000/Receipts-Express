@@ -1,5 +1,5 @@
 import type { Expense, ReceiptImage, Report } from './types'
-import { compareIsoDates, daysBetween, isCurrencyCode, isEntryDate, newId, todayIso } from './types'
+import { compareIsoDates, daysBetween, formatShortDate, isCurrencyCode, isEntryDate, newId, todayIso } from './types'
 import { getImage, imageSizes, listAllExpenses, listReports, saveBatch } from './db'
 import { fileTogether, makeReportFor, NEW_REPORT, NEW_REPORT_PREFIX, newReportName, SLACK_DAYS } from './filing'
 import {
@@ -11,6 +11,7 @@ import {
   type CapturedFile,
 } from './capture'
 import { loadReader, type ExtractedReceipt } from './ocr'
+import { asksAboutDate } from './receiptLocale'
 import { isPdfFile } from './pdfDetect'
 
 /**
@@ -35,6 +36,12 @@ export interface BatchItem {
   message?: string
   /** The total did not come from a line labelled as one (see ocr.ts). */
   totalIsGuess?: boolean
+  /** The date the scan read, and the same with day and month the other way round (see ocr.ts). */
+  readDate?: string
+  otherDate?: string
+  /** The receipt looks foreign, and whether its currency could be read. */
+  isForeign?: boolean
+  noCurrency?: boolean
   /** The person has opened this expense from the list since it was added. */
   seen?: boolean
 }
@@ -185,7 +192,7 @@ export async function runBatch(
         title: merchant || 'Receipt',
         merchant,
         amount: found.total ?? 0,
-        currency: '',
+        currency: found.currency ?? '',
         date: found.date && isEntryDate(found.date) ? found.date : '',
         ...(found.time ? { time: found.time } : {}),
         category: '',
@@ -210,7 +217,15 @@ export async function runBatch(
       }
       for (const img of images) sizes.set(img.id, img.blob.size)
       files.delete(key)
-      updateItem(key, { status: 'added', expenseId: expense.id, totalIsGuess: found.totalIsGuess })
+      updateItem(key, {
+        status: 'added',
+        expenseId: expense.id,
+        totalIsGuess: found.totalIsGuess,
+        readDate: found.date,
+        otherDate: found.otherDate,
+        isForeign: found.isForeign,
+        noCurrency: !found.currency,
+      })
     }
     update({ running: false })
   } catch (err) {
@@ -272,10 +287,10 @@ async function place(state: BatchState, added: Expense, images: ReceiptImage[]):
       position: inReport.reduce((max, e) => Math.max(max, e.position), -1) + 1,
     }
     if (expense === added) {
-      // The app can't tell a currency from a photo; a trip's receipts are
-      // most often in the one its others are in.
+      // Not every receipt says its currency; a trip's receipts are most
+      // often in the one its others are in.
       const currency = currencyUsedIn([...others, ...changed, ...mine.slice(0, i)], reportId)
-      next.currency = currency && isCurrencyCode(currency) ? currency : 'USD'
+      next.currency ||= currency && isCurrencyCode(currency) ? currency : 'USD'
       next.category = categoryUsedAt(allExpenses, next.merchant) ?? 'Other'
     }
     mine[i] = next
@@ -325,7 +340,8 @@ const SWAPPED = 'Day and month may be swapped'
 export function dateDoubt(expense: Expense, report: Report | undefined, all: Expense[]): string | null {
   const { date } = expense
   if (!date || !isEntryDate(date)) return null
-  // 03/11/2026 is read as March 11; on a European receipt it is 3 November.
+  // 03/11/2026 is March 11 in the US and 3 November in Europe, and the
+  // receipt doesn't always say which it is.
   const other = swapped(date)
   const future = daysBetween(todayIso(), date) > 1
   const { startDate, endDate } = report ?? {}
@@ -357,8 +373,14 @@ export function itemDoubts(item: BatchItem, expense: Expense, report: Report | u
   if (!expense.merchant && expense.title === 'Receipt') doubts.push('No merchant')
   if (item.seen) return doubts
   if (item.totalIsGuess && expense.amount) doubts.push('Check the amount')
-  const date = dateDoubt(expense, report, all)
-  if (date) doubts.push(date)
+  if (item.isForeign && item.noCurrency) doubts.push('Check the currency')
+  // Naming the other date says more than that the two may be swapped.
+  if (item.otherDate && expense.date === item.readDate && asksAboutDate(item, expense.currency)) {
+    doubts.push(`Or ${formatShortDate(item.otherDate)}?`)
+  } else {
+    const date = dateDoubt(expense, report, all)
+    if (date) doubts.push(date)
+  }
   if (duplicateOf(expense, all)) doubts.push('Possible duplicate')
   return doubts
 }

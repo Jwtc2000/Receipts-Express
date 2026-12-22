@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Expense, Report } from '../types'
-import { CATEGORIES, CURRENCY_CODE_MESSAGE, ENTRY_YEAR_MESSAGE, isCurrencyCode, isEntryDate, isTimeOfDay, newId, todayIso } from '../types'
+import { CATEGORIES, CURRENCY_CODE_MESSAGE, ENTRY_YEAR_MESSAGE, formatDate, isCurrencyCode, isEntryDate, isTimeOfDay, newId, todayIso } from '../types'
 import {
   getExpense,
   getReport,
@@ -18,6 +18,8 @@ import { makeReportFor, pickReportFor, NEW_REPORT } from '../filing'
 import { useModal } from '../hooks/useModal'
 import { isPdfFile } from '../pdfDetect'
 import { captureErrorMessage, categoryUsedAt, currencyUsedIn, openReceiptFile, readDetails, type CapturedFile } from '../capture'
+import type { ExtractedReceipt } from '../ocr'
+import { asksAboutDate } from '../receiptLocale'
 import { setHasUnsavedWork, isDiscardConfirmed, noteEdit } from '../unsavedWork'
 import Icon from './icons'
 import { HeaderPlanes } from './decorative'
@@ -157,6 +159,7 @@ export default function ExpenseEditor({
   const moreDetails = useRef<HTMLDetailsElement>(null)
   const personalAmountInput = useRef<HTMLInputElement>(null)
   const errorId = useId()
+  const dateQuestionId = useId()
   // Bumped on every pick; a still-in-flight pick whose generation no longer
   // matches when it resolves has been superseded by a newer one and must
   // not overwrite whatever the newer pick already applied.
@@ -176,6 +179,14 @@ export default function ExpenseEditor({
   // can arrive after the user has already entered the amount by hand. OCR
   // may fill a field in, but never over something the user put there.
   const typedRef = useRef(new Set<keyof Draft>())
+  // What the last scan said about the date and currency, for the questions
+  // under those fields.
+  const [scanned, setScanned] = useState<Partial<ExtractedReceipt>>({})
+  // The currency a scan read off the receipt, while the field still holds it.
+  // It outranks the one the report's other receipts are in.
+  const scannedCurrencyRef = useRef<string | null>(null)
+  const reportChoiceRef = useRef(reportChoice)
+  reportChoiceRef.current = reportChoice
   // Synchronous re-entry lock for save() — the `saving` state above only
   // takes effect after a render commits, which doesn't block two save()
   // calls dispatched within the same tick (e.g. a fast double-tap).
@@ -244,7 +255,7 @@ export default function ExpenseEditor({
   // so a trip abroad doesn't need the code typed on every one. Only until the
   // person types a currency themselves.
   useEffect(() => {
-    if (expenseId || typedRef.current.has('currency')) return
+    if (expenseId || typedRef.current.has('currency') || scannedCurrencyRef.current) return
     const currency = currencyUsedIn(allExpenses, reportChoice)
     if (currency && isCurrencyCode(currency)) setDraft((d) => ({ ...d, currency }))
   }, [reportChoice, allExpenses, expenseId])
@@ -411,6 +422,7 @@ export default function ExpenseEditor({
     // Auto-extract details: exact from a PDF's own text, a guess from OCR.
     const scan = ++scanGenRef.current
     setReadFromText(!!captured.fromText)
+    setScanned({})
     setScanState('scanning')
     setScanPct(0)
     try {
@@ -421,6 +433,14 @@ export default function ExpenseEditor({
       // field is empty: replacing the photo on a saved expense must not
       // replace the amount and date that were saved with it.
       const typed = typedRef.current
+      setScanned(extracted)
+      const fillCurrency = !expenseId && !typed.has('currency')
+      const hadScannedCurrency = scannedCurrencyRef.current !== null
+      if (fillCurrency) scannedCurrencyRef.current = extracted.currency ?? null
+      // A replacement receipt that doesn't say must not keep the first one's.
+      const currency =
+        extracted.currency ??
+        (hadScannedCurrency ? (currencyUsedIn(allExpensesRef.current, reportChoiceRef.current) ?? 'USD') : null)
       // `expenseId`, not `existing`: this handler closed over `existing` when
       // the file was picked, which can be before the saved expense finished
       // loading, and would then treat a saved expense as a new one.
@@ -440,6 +460,7 @@ export default function ExpenseEditor({
         title: fillTitle && extracted.merchant ? extracted.merchant : d.title,
         amount:
           extracted.total !== undefined && mayFill('amount', d.amount) ? extracted.total.toFixed(2) : d.amount,
+        currency: fillCurrency && currency ? currency : d.currency,
         date: extracted.date && mayFill('date', d.date) ? extracted.date : d.date,
         time: extracted.time && mayFill('time', d.time) ? extracted.time : d.time,
         category:
@@ -480,6 +501,7 @@ export default function ExpenseEditor({
       return null
     })
     setScanState('idle')
+    setScanned({})
   }
 
   const handleBack = () => {
@@ -717,6 +739,22 @@ export default function ExpenseEditor({
     )
   }
 
+  // 03/11/2026 is March 11 or 3 November. Asked while the field holds one of
+  // the two, so a date typed by hand ends the question.
+  const dateChoices =
+    scanned.date && scanned.otherDate && asksAboutDate(scanned, draft.currency)
+      ? [scanned.date, scanned.otherDate]
+      : []
+  const askDate = dateChoices.includes(draft.date)
+  const chooseDate = (date: string) => {
+    set({ date })
+    // Filed by its date, as after the scan, unless a report was picked.
+    if (!expenseId && !givenReportId && !reportTouchedRef.current) {
+      setReportChoice(pickReportFor(reportsRef.current, allExpensesRef.current, date))
+    }
+  }
+  const askCurrency = !expenseId && scanned.isForeign && !scanned.currency && !typedRef.current.has('currency')
+
   const reportOptions = reports.filter((r) => !r.filedAt || r.id === reportChoice || r.id === existing?.reportId)
   // The report picker shows for a receipt scanned from the home screen, and
   // on a saved expense when there is another report to move it to.
@@ -937,6 +975,11 @@ export default function ExpenseEditor({
                   ))}
                 </div>
               )}
+              {askCurrency && (
+                <p className="scan-question" role="status">
+                  Couldn't tell the currency from this receipt. Check that it's right.
+                </p>
+              )}
               <label className="field">
                 <span>Date</span>
                 <input
@@ -959,6 +1002,24 @@ export default function ExpenseEditor({
                   onChange={(e) => set({ time: e.target.value })}
                 />
               </label>
+              {askDate && (
+                <div className="scan-question" role="group" aria-labelledby={dateQuestionId}>
+                  <span id={dateQuestionId}>The day and month could be either way round. Which is it?</span>
+                  <div className="currency-chips">
+                    {dateChoices.map((date) => (
+                      <button
+                        key={date}
+                        type="button"
+                        className="currency-chip"
+                        aria-pressed={draft.date === date}
+                        onClick={() => chooseDate(date)}
+                      >
+                        {formatDate(date)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <label className="field span-2">
                 <span>Merchant</span>
                 <input

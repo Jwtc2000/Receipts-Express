@@ -8,6 +8,25 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.34.0] - 2026-12-22
+
+### Added
+- **Receipts from abroad.** The scanner knows the words for a total in French,
+  Spanish, German, Italian, Portuguese and Dutch, months by name in those
+  languages, and amounts written like 1 284,60 or 1'048.50.
+- The currency is filled in when the receipt shows it (€, £, ¥, CHF and others).
+  When a foreign receipt doesn't, the app says to check it.
+- When a foreign receipt's date can be read two ways, such as 03/11/2026, the
+  app picks the likelier one and asks. After **Add many**, those receipts are
+  listed under "To check" with the other date.
+
+### Fixed
+- 03/11/2026 on a European receipt was saved as March 11 with nothing said.
+- With a total labelled "Importe" or "Summe", the cash handed over could be
+  taken for the total.
+- ¥1980 was read as 19.80.
+- Dates such as 14-Nov-2026 were not read at all.
+
 ## [1.33.0] - 2026-12-22
 
 ### Added

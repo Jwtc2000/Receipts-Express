@@ -3029,6 +3029,22 @@ body {
   margin-top: -4px;
 }
 
+/* A question a scan leaves open, under the field it is about. */
+.scan-question {
+  grid-column: 1 / -1;
+  margin: -4px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.scan-question .currency-chips {
+  margin-top: 8px;
+}
+
 .currency-chip {
   min-height: 36px;
   min-width: 56px;

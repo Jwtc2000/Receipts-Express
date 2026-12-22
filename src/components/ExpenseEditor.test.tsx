@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ExtractedReceipt } from '../ocr'
 import type { Expense } from '../types'
 
 // Scope note: this covers the specific gap the audit flagged — the
@@ -204,6 +205,58 @@ describe('ExpenseEditor and a scan that finishes late', () => {
 
     expect(screen.getByLabelText('Amount')).toHaveValue(12.5)
     expect(screen.getByPlaceholderText("e.g. Joe's Diner")).toHaveValue('Cafe')
+  })
+})
+
+describe('ExpenseEditor and a receipt from abroad', () => {
+  const scan = async (found: Partial<ExtractedReceipt>, props = {}) => {
+    const { extractReceipt } = await import('../ocr')
+    vi.mocked(extractReceipt).mockResolvedValueOnce({ rawText: '', ...found })
+    const user = userEvent.setup()
+    const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} {...props} />)
+    await user.upload(pickFileInput(container), new File(['photo'], 'receipt.jpg', { type: 'image/jpeg' }))
+    await screen.findByText(/Details extracted/)
+    return user
+  }
+  const euro = { total: 42.5, date: '2026-11-03', otherDate: '2026-03-11', isForeign: true as const, currency: 'EUR' }
+
+  it('fills in the currency and asks which way round the date is', async () => {
+    const user = await scan(euro)
+    expect(screen.getByLabelText('Currency')).toHaveValue('EUR')
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-11-03')
+
+    const question = screen.getByRole('group', { name: /could be either way round/ })
+    const [first, second] = within(question).getAllByRole('button')
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+    await user.click(second)
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-03-11')
+    expect(second).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('stops asking once another date is entered', async () => {
+    await scan(euro)
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-11-05' } })
+    expect(screen.queryByRole('group', { name: /either way round/ })).not.toBeInTheDocument()
+  })
+
+  it('does not ask about a receipt with nothing foreign about it', async () => {
+    await scan({ total: 9, date: '2026-03-11', otherDate: '2026-11-03' })
+    expect(screen.queryByRole('group', { name: /either way round/ })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Currency')).toHaveValue('USD')
+  })
+
+  it('says when a foreign receipt does not show its currency', async () => {
+    const user = await scan({ total: 125.5, date: '2026-10-14', isForeign: true })
+    expect(screen.getByText(/Couldn't tell the currency/)).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Currency'))
+    await user.type(screen.getByLabelText('Currency'), 'cop')
+    expect(screen.queryByText(/Couldn't tell the currency/)).not.toBeInTheDocument()
+  })
+
+  it('leaves the currency of a saved expense alone when its photo is replaced', async () => {
+    getExpense.mockResolvedValue(baseExpense({ imageId: 'img-1', currency: 'GBP' }))
+    await scan(euro, { expenseId: 'expense-1' })
+    expect(screen.getByLabelText('Currency')).toHaveValue('GBP')
   })
 })
 
