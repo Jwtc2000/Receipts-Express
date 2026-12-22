@@ -145,6 +145,7 @@ describe('legal pages', () => {
     expect(prose).toMatch(/no sign-up, sign-in, password, or email/i)
     expect(prose).toMatch(/no cookies/i)
     expect(prose).toMatch(/GitHub Pages/)
+    expect(prose).toMatch(/Cloudflare/)
     expect(prose).toMatch(/connect-src 'self'/)
   })
 

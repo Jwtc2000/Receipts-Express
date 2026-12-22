@@ -4,6 +4,7 @@ public/pdfjs
 public/fonts
 dist
 dev-dist
+.wrangler
 *.local
 .DS_Store
 *.tsbuildinfo

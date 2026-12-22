@@ -24,7 +24,8 @@ accordingly:
   the file goes next is up to the user, and a share target they pick
   (a cloud drive, an email app) may send it on.
 - **The sole network access this app makes is loading the app itself**
-  from GitHub Pages. No analytics, no telemetry, no third-party requests
+  from its own address: fareleaf.com (hosted by Cloudflare) or the original
+  GitHub Pages address. No analytics, no telemetry, no third-party requests
   of any kind.
 
 That last point is backed by more than a policy promise. The deployed app
@@ -39,16 +40,16 @@ strong control, not an absolute one.
 asserts the policy is present in the output, so it cannot quietly go
 missing without the test suite failing.
 
-**Known limitation: no clickjacking defense.** The CSP is delivered via a
-`<meta>` tag, since GitHub Pages (this app's static host) has no mechanism
+**Known limitation: no clickjacking defense at the GitHub Pages address.**
+The CSP is delivered via a `<meta>` tag, since GitHub Pages has no mechanism
 to send custom HTTP response headers. Per spec, `frame-ancestors` is
 ignored entirely when a CSP arrives via `<meta>` rather than a header — so
 this app cannot embed a working clickjacking defense as currently hosted,
 and nothing in `vite.config.ts` claims otherwise. Practical impact is low:
 the app has no login, session, or server-side action to trick a user into
-triggering from within an iframe — all data is local to the device. Closing
-this gap for real would require moving to a host that can set response
-headers (e.g. Cloudflare Pages, an edge proxy in front of GitHub Pages).
+triggering from within an iframe — all data is local to the device. fareleaf.com
+does not have this gap: its host sends `frame-ancestors 'none'` as a
+response header (the `_headers` file written by `vite.config.ts`).
 
 **Known limitation: the service worker is outside the CSP.** A worker
 loaded from its own URL gets its policy from the HTTP response headers of
@@ -57,7 +58,8 @@ no such headers. So the generated service worker (`sw.js`, from
 `vite-plugin-pwa`) runs with no CSP at all. What it does is precache the app
 shell and cache the OCR and PDF engines from this app's own origin — but that
 is a property of the code as written, not something the browser enforces.
-Closing this needs a host that sets response headers.
+fareleaf.com can send headers, but the worker's own policy is not set there
+yet either.
 
 The other two workers are normally covered. tesseract.js starts the OCR
 worker from a `blob:` URL, and `src/pdfReceipt.ts` starts the PDF.js worker the
@@ -76,16 +78,17 @@ The app uses no WebRTC, and the source check in `src/noNetwork.test.ts`
 fails the build if `RTCPeerConnection` or `WebTransport` appears in it (added
 in #84), so the protection is the test, not the browser.
 
-**Known limitation: the origin is shared with the account's other Pages
-sites.** GitHub Pages serves this app as a project site under the account's
-`github.io` host, with no domain of its own. Browser storage (IndexedDB,
+**Known limitation: the GitHub Pages address is shared with the account's
+other Pages sites.** GitHub Pages serves this app as a project site under the
+account's `github.io` host. Browser storage (IndexedDB,
 localStorage, the service-worker caches) belongs to the origin, not the
 path, so any other site this account publishes on GitHub Pages would run on
 the same origin and could read this app's data. The standing rule is
 therefore that no other Pages site is published from this account unless it
-meets the same bar as this one. A domain of its own is the real fix, but
-not a casual one: a new origin starts with empty storage, so every existing
-user would need to back up and restore across the move.
+meets the same bar as this one. fareleaf.com serves
+only this app, so it does not have this problem. A new origin starts with
+empty storage, so people move by making a backup at the old address and
+restoring it at the new one, and the old address has to stay up for that.
 
 **Disclosure: two unused CDN URLs inside the vendored OCR worker.** The
 "never a CDN" claim above is about what the app does, not about every

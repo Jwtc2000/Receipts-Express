@@ -261,7 +261,7 @@
   <header class="page-header">
     <p class="eyebrow">Fareleaf</p>
     <h1>Privacy Policy</h1>
-    <p class="dates">Effective 8 August 2026 · Last updated 21 December 2026</p>
+    <p class="dates">Effective 8 August 2026 · Last updated 22 December 2026</p>
     <p class="header-return"><a class="back-to-app" href="../">← Back to Fareleaf</a></p>
   </header>
 
@@ -283,7 +283,7 @@
       <h2><span class="num">1.</span>What this policy covers</h2>
       <p>
         This policy covers the Fareleaf web app (formerly Receipts Express), an installable Progressive Web App
-        served from GitHub Pages. It is provided by <strong>Jordan Campbell</strong> ("the
+        served at fareleaf.com and, at its original address, from GitHub Pages. It is provided by <strong>Jordan Campbell</strong> ("the
         author"), an individual resident in the State of Washington, United States. It is an
         independent personal project, not a service operated by or on behalf of any employer
         or organization.
@@ -444,20 +444,23 @@
     <section>
       <h2><span class="num">6.</span>The one network interaction: loading the app</h2>
       <p>
-        The app is hosted on <strong>GitHub Pages</strong>. When you open or update it, your
-        browser fetches the app's files from GitHub, and GitHub — like any web host —
-        necessarily sees the ordinary details of that request: your IP address, your browser's
-        user agent, and the time. That handling is governed by
-        <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener noreferrer">GitHub's Privacy Statement</a>,
+        The app has two addresses, each with its own host. fareleaf.com is hosted by
+        <strong>Cloudflare</strong>; the original address, jwtc2000.github.io/Receipts-Express,
+        is hosted on <strong>GitHub Pages</strong>. When you open or update the app, your
+        browser fetches its files from the host of the address you use, and that host — like
+        any web host — necessarily sees the ordinary details of the request: your IP address,
+        your browser's user agent, and the time. That handling is governed by
+        <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">Cloudflare's Privacy Policy</a>
+        or <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener noreferrer">GitHub's Privacy Statement</a>,
         not by this policy, and it is outside this project's control.
       </p>
       <p>
-        <strong>This is the only third party involved, and it only ever sees a request for the
+        <strong>That host is the only third party involved, and it only ever sees a request for the
         app itself — never your receipts.</strong> Most of the app works offline once it is
         installed: the screens, your stored reports, and exporting them. The text recognition and
         PDF engines are the exception. They are too large to store at install, so your first
         scan and your first PDF receipt each need a connection to fetch the engine — again from
-        GitHub Pages, and again a request for the app's own files, not for your data. After
+        the same host, and again a request for the app's own files, not for your data. After
         each has run once, it works offline too.
       </p>
       <p>
@@ -548,7 +551,9 @@
         same address shares this storage and can read it. GitHub Pages puts every project of an
         account at one address, each under its own path, so another page published there is a
         neighbour of this app's data rather than a stranger to it. The path does not separate
-        them — only a different address would.
+        them — only a different address would. fareleaf.com is such an address, and serves only
+        this app. It also means the two addresses do not share data: receipts saved at one do
+        not appear at the other unless you move them with a backup file.
       </p>
       <p>
         Anyone with access to your unlocked device and browser profile can open the app and

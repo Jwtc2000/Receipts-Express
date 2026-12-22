@@ -86,6 +86,8 @@ Hosted on GitHub's own runners. Every Action is pinned to a full 40-character co
 | **`build`** | Only a push to `main`, or a manual run (`workflow_dispatch`) whose ref is `main` — the job's `if` requires `refs/heads/main` either way | Runs `npm run build` to compile the production bundle, then hands it to GitHub Pages' `configure-pages`/`upload-pages-artifact` actions. Never runs on PRs or feature branches, so in-progress work can never reach the live site. |
 | **`deploy`** | Same restriction as `build`, and only after `build` succeeds | Publishes the built artifact to GitHub Pages using GitHub's official `deploy-pages` action, with `id-token: write` permission scoped to just this job. |
 
+fareleaf.com is deployed separately. Cloudflare builds each push to `main` itself and serves `dist/` as static files, as set out in [`wrangler.jsonc`](./wrangler.jsonc). The two addresses do not share stored data, so the GitHub Pages one stays up for everyone whose receipts are there. Do not set a custom domain on it or rename the repository: either would take that address away.
+
 Permissions are minimal by default (`contents: read` at the workflow level), each job only gains the extra permission it needs, and `persist-credentials: false` on checkout means the GitHub token never lingers after the checkout step. Two jobs carry concurrency groups: `test` cancels a superseded run of itself on the same ref, and `deploy` shares a single repository-wide `pages` group, so a newer deploy cancels an in-flight one instead of racing it.
 
 ### Jenkins — [`Jenkinsfile`](./Jenkinsfile)

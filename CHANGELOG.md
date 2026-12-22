@@ -8,6 +8,19 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.28.0] - 2026-12-22
+
+### Added
+- The app can also be served at fareleaf.com, from Cloudflare. The original
+  address keeps working and keeps getting updates. Reports and receipts stay
+  at the address where they were saved: to use them at the new one, make a
+  backup at the old address and restore it at the new one.
+- At fareleaf.com the app refuses to be shown inside another site's page.
+
+### Changed
+- The privacy policy and terms describe both addresses and name Cloudflare as
+  a host, so the app asks you to agree to them once more.
+
 ## [1.27.0] - 2026-12-21
 
 ### Changed

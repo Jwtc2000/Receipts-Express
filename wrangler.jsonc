@@ -1,0 +1,25 @@
+// Cloudflare hosting for https://fareleaf.com: the built app as static files,
+// with no server code. Cloudflare runs `npm run build` and `npx wrangler deploy`
+// on each push to main. The GitHub Pages address is deployed separately, by
+// .github/workflows/deploy.yml, and must keep working: receipts saved there can
+// only be opened and backed up from there.
+{
+  "name": "fareleaf",
+  "compatibility_date": "2026-12-01",
+  // Creates the DNS record and the certificate. www is a redirect rule in the
+  // Cloudflare dashboard, never a second domain here: storage belongs to the
+  // address, so receipts saved on www would be invisible on fareleaf.com.
+  "routes": [{ "pattern": "fareleaf.com", "custom_domain": true }],
+  // The same reason: no other address should serve a working copy.
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    // Serve files at their real names. The default redirects
+    // /docs/privacy.html to /docs/privacy, which the service worker's rules for
+    // the policy pages do not match. "none" also stops / from finding
+    // index.html, so the build writes a _redirects rule for it (vite.config.ts).
+    "html_handling": "none",
+    "not_found_handling": "none"
+  }
+}
