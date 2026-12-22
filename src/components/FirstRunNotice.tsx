@@ -46,7 +46,9 @@ export default function FirstRunNotice({ onOpenChange }: Props) {
   }, [])
 
   useEffect(() => {
-    if (show) buttonRef.current?.focus()
+    // Without preventScroll, a dialog taller than a small phone's screen opens
+    // scrolled to the button, with its heading out of view.
+    if (show) buttonRef.current?.focus({ preventScroll: true })
   }, [show])
 
   useEffect(() => {

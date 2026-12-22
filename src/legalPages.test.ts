@@ -16,6 +16,27 @@ const LEGAL_PAGES = ['privacy.html', 'terms.html', 'consumer-health-data.html'] 
 // removed. Held to the no-external-subresource rule for that reason alone.
 const ALL_DOC_PAGES = [...LEGAL_PAGES, 'pilot-deck.html'] as const
 
+/** The tracked files, or every file outside the build output in a copy without git. */
+function repoFiles(): string[] {
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  try {
+    return execFileSync('git', ['ls-files', '-z'], {
+      cwd: root,
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).split('\0')
+  } catch {
+    const skip = /^(node_modules|dist|coverage|\.git|public\/(tesseract|pdfjs|fonts))(\/|$)/
+    const walk = (dir: string): string[] =>
+      readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
+        const path = dir ? `${dir}/${entry.name}` : entry.name
+        if (skip.test(path)) return []
+        return entry.isDirectory() ? walk(path) : [path]
+      })
+    return walk('')
+  }
+}
+
 function readRepo(path: string): string {
   return readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf-8')
 }
@@ -343,11 +364,7 @@ describe('legal pages', () => {
   ]
 
   it('nothing in the repository calls Fareleaf open source', () => {
-    const files = execFileSync('git', ['ls-files', '-z'], {
-      cwd: fileURLToPath(new URL('..', import.meta.url)),
-      encoding: 'utf-8',
-    })
-      .split('\0')
+    const files = repoFiles()
       .filter((f) => /\.(md|html|tsx?|m?js|json|css|svg|txt|ya?ml|jsonc)$/.test(f))
       .filter((f) => f !== 'src/legalPages.test.ts' && f !== 'package-lock.json')
     expect(files).toContain('src/components/Welcome.tsx')
