@@ -14,6 +14,11 @@ merge to `main` that changes app behavior gets a version bump and a tag.
 - **Rotate a receipt photo.** A sideways or upside-down photo that carries no
   record of which way it was held could not be read. **Rotate**, beside Retake,
   turns it and reads it again. When nothing was read, the message says to try it.
+## [1.34.3] - 2026-12-22
+
+### Fixed
+- A photo with no readable amount, such as one taken sideways, could switch the
+  currency to yen. The currency is now filled in only together with an amount.
 
 ## [1.34.2] - 2026-12-22
 
