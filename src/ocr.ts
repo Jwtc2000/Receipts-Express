@@ -26,6 +26,8 @@ export interface ExtractedReceipt {
   isForeign?: true
   /** Three-letter code, when the receipt settles it. A bare "$" does not. */
   currency?: string
+  /** Its amounts have a bare "$": not euros or pounds, though it doesn't say whose dollars. */
+  dollarSign?: true
   /** Time of day on the receipt, 24-hour "HH:MM". */
   time?: string
   total?: number
@@ -234,6 +236,7 @@ export async function extractReceipt(
           // The two orders of one date go together, from the same reading.
           ...(found.date ? { date: found.date, otherDate: found.otherDate } : { date: before.date, otherDate: before.otherDate }),
           currency: found.currency ?? before.currency,
+          ...(found.dollarSign || before.dollarSign ? { dollarSign: true as const } : {}),
           ...(found.isForeign || before.isForeign ? { isForeign: true as const } : {}),
           time: found.time ?? before.time,
           total: found.total ?? before.total,
@@ -635,6 +638,7 @@ function parseReceipt(
     // Not without an amount. The scraps read off a sideways photo can hold a
     // "¥", and the amount typed in by hand was then saved as yen.
     ...(locale.currency && total !== undefined ? { currency: locale.currency } : {}),
+    ...(locale.dollarSign && total !== undefined ? { dollarSign: true as const } : {}),
     ...(locale.foreign || locale.dayFirst ? { isForeign: true as const } : {}),
     totalIsLabelled,
   }
