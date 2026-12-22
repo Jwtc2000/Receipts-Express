@@ -8,6 +8,12 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.34.3] - 2026-12-22
+
+### Fixed
+- A photo with no readable amount, such as one taken sideways, could switch the
+  currency to yen. The currency is now filled in only together with an amount.
+
 ## [1.34.2] - 2026-12-22
 
 ### Fixed
