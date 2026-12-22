@@ -187,7 +187,9 @@ function isValidExpense(v: unknown): v is FileExpense {
     (v.extraImageIds === undefined ||
       (Array.isArray(v.extraImageIds) && v.extraImageIds.every((x) => typeof x === 'string'))) &&
     isFiniteNumber(v.createdAt) &&
-    isPersonalAmount(v.personalAmount, v.amount)
+    isPersonalAmount(v.personalAmount, v.amount) &&
+    // Added in 1.35.0: what the card was charged, in US dollars.
+    (v.chargedUsd === undefined || isFiniteNumber(v.chargedUsd))
   )
 }
 
@@ -271,6 +273,7 @@ function pickExpense(e: FileExpense): Expense {
     ...(e.imageId !== undefined ? { imageId: e.imageId } : {}),
     ...(e.extraImageIds !== undefined ? { extraImageIds: [...e.extraImageIds] } : {}),
     ...(personalAmount !== undefined ? { personalAmount } : {}),
+    ...(e.chargedUsd !== undefined ? { chargedUsd: e.chargedUsd } : {}),
   }
 }
 

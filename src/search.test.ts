@@ -38,6 +38,12 @@ describe('expenseMatches', () => {
     expect(expenseMatches(makeExpense({ amount: 42.5, currency: 'USD' }), '$42.50')).toBe(true)
   })
 
+  it('matches on what the card was charged', () => {
+    const abroad = makeExpense({ amount: 40, currency: 'EUR', chargedUsd: 45.55 })
+    expect(expenseMatches(abroad, '45.55')).toBe(true)
+    expect(expenseMatches(abroad, '$45.55')).toBe(true)
+  })
+
   it('does not match unrelated text', () => {
     expect(expenseMatches(makeExpense({ title: 'Team lunch', merchant: "Joe's Diner" }), 'airfare')).toBe(false)
   })
