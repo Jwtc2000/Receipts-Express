@@ -13,7 +13,8 @@ merge to `main` that changes app behavior gets a version bump and a tag.
 ### Changed
 - **The exported PDF has a new look, and says more.** It carries the Fareleaf
   logo, the trip dates and page numbers. Each expense has the same number in
-  the summary and on its receipt page. A missing receipt is spelled out.
+  the summary and on its receipt page. Each day keeps a color of its own, the
+  same as in the app. A missing receipt is spelled out.
 - **New figures on the PDF.** It gives a business total: what was spent, less
   personal charges. When a report has foreign currencies, every expense also
   shows its amount in US dollars, and the exchange rates used are listed. When

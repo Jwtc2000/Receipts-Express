@@ -4,7 +4,7 @@ import { formatMoney, formatDate, dayLabel, dayNumbersByDate, tripRange } from '
 import { getImage } from './db'
 import { blobToDataURL, imageDimensions } from './image'
 import { getProfile, profileSummaryLines } from './profile'
-import type { Rgb } from './colors'
+import { contrastText, dayColor, type Rgb } from './colors'
 import { formatFoodBalance, reportFoodBalance } from './mealAllowance'
 import { expenseUsd, reportTotals } from './reportTotals'
 import { safeFileName, shareOrDownloadFile } from './share'
@@ -16,6 +16,7 @@ const MARGIN = 48
 const FOOTER_H = 52
 
 // The app's palette, for paper: always these, whatever theme the app shows.
+// The day bands take their colours from colors.ts dayColor.
 const GREEN: Rgb = [20, 83, 45] // #14532d
 const GREEN_PALE: Rgb = [230, 240, 232] // #e6f0e8
 const CREAM: Rgb = [250, 246, 238] // #faf6ee
@@ -196,9 +197,10 @@ export async function exportReportPdf(report: Report, expenses: Expense[]): Prom
   const cols = { number: MARGIN + 8, date: MARGIN + 28, title: MARGIN + 94, category: categoryX }
   const titleW = categoryX - cols.title - 8
   const drawTableHeader = () => {
-    doc.setFillColor(...GREEN)
+    // Pale, so that the day bands below it are what stands out.
+    doc.setFillColor(...GREEN_PALE)
     doc.rect(MARGIN, y - 14, CONTENT_W, 22, 'F')
-    setType('bold', 8, [255, 255, 255])
+    setType('bold', 8, GREEN)
     doc.text('#', cols.number, y)
     doc.text('DATE', cols.date, y)
     doc.text('EXPENSE', cols.title, y)
@@ -228,9 +230,12 @@ export async function exportReportPdf(report: Report, expenses: Expense[]): Prom
 
     if (opensGroup) {
       const dayNumber = dayNumberByDate.get(e.date)
-      doc.setFillColor(...GREEN_PALE)
+      // Each day has its own colour, the same one it has in the app.
+      const band = dayNumber === undefined ? MUTED : dayColor(dayNumber)
+      const onBand = contrastText(band)
+      doc.setFillColor(...band)
       doc.rect(MARGIN, y - 14, CONTENT_W, 20, 'F')
-      setType('bold', 8.5, GREEN)
+      setType('bold', 8.5, onBand)
       if (dayNumber === undefined) {
         doc.text('NO DATE', cols.number, y)
       } else {
@@ -238,7 +243,7 @@ export async function exportReportPdf(report: Report, expenses: Expense[]): Prom
         doc.text(formatDate(e.date), cols.title, y)
         const food = reportFoodBalance(report, expenses, e.date)
         if (food) {
-          setType(food.over ? 'bold' : 'normal', 8, food.over ? ACCENT : MUTED)
+          setType(food.over ? 'bold' : 'normal', 8, onBand)
           doc.text(formatFoodBalance(food), RIGHT - 8, y, { align: 'right' })
         }
       }
@@ -334,20 +339,21 @@ export async function exportReportPdf(report: Report, expenses: Expense[]): Prom
       const isLastPage = p === totalPages - 1
 
       // Header strip: the day it belongs to, and its number in the summary.
-      doc.setFillColor(...GREEN)
-      doc.rect(0, 0, PAGE_W, 6, 'F')
       const dayNumber = expense.date ? dayNumberByDate.get(expense.date) : undefined
-      setType('bold', 9, GREEN)
+      const band = dayNumber === undefined ? MUTED : dayColor(dayNumber)
+      doc.setFillColor(...band)
+      doc.rect(0, 0, PAGE_W, 28, 'F')
+      setType('bold', 9, contrastText(band))
       doc.text(
         dayNumber === undefined ? 'NO DATE' : `${dayLabel(dayNumber).toUpperCase()}  ·  ${formatDate(expense.date)}`,
         MARGIN,
-        32,
+        18,
       )
-      setType('normal', 9, MUTED)
+      doc.setFont('helvetica', 'normal')
       doc.text(
         `Expense ${index + 1} of ${expenses.length}${totalPages > 1 ? `  ·  page ${p + 1} of ${totalPages}` : ''}`,
         RIGHT,
-        32,
+        18,
         { align: 'right' },
       )
 
