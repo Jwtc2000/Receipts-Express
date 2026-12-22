@@ -287,7 +287,7 @@ receipts stored with it, so make a backup first and restore it afterwards.
 - The figures on one invented report are pinned exactly: totals, the USD
   conversion, personal amounts, meal allowance balances, day labels, the CSV
   and the PDF summary. A change that moves one has to update the pin.
-- `CLAUDE.md` sets out the rules for changes that touch stored data, backups
+- `AGENTS.md` sets out the rules for changes that touch stored data, backups
   or report figures, and the code review follows them.
 
 ## [1.23.0] - 2026-11-23
