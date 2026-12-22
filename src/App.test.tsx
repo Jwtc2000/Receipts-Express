@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { resetFakeIndexedDB } from './test/idb-reset'
 import { SAMPLE_EXPENSES, SAMPLE_REPORT } from './test/sampleReport'
 
@@ -105,6 +105,89 @@ describe('Back and the address bar', () => {
     expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/^Discard this expense/))
     expect(screen.getByLabelText('Amount')).toHaveValue(12)
     expect(window.location.hash).toBe(`#/report/${SAMPLE_REPORT.id}/new`)
+  })
+})
+
+describe('Back over something open on the screen', () => {
+  const openReport = async () => {
+    await renderApp()
+    fireEvent.click(await screen.findByText(SAMPLE_REPORT.name))
+    await screen.findByRole('heading', { level: 1, name: /Sample regional visit/ })
+  }
+  const settle = () => act(() => new Promise((r) => setTimeout(r, 50)))
+
+  // On the home screen it left the app altogether.
+  it('closes the menu on the home screen and stays there', async () => {
+    vi.stubGlobal('__APP_VERSION__', '1.0.0')
+    vi.stubGlobal('__COMMIT_HASH__', 'test')
+    await renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Menu' }))
+    await screen.findByRole('dialog', { name: 'Menu' })
+    await browserBack()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull())
+    expect(window.location.hash).toBe('#/')
+    expect(screen.getByText(SAMPLE_REPORT.name)).toBeInTheDocument()
+  })
+
+  it("closes the report's menu first, and leaves the report on the next one", async () => {
+    await openReport()
+    fireEvent.click(screen.getByRole('button', { name: 'Report menu' }))
+    await screen.findByRole('dialog', { name: 'Report Menu' })
+    await browserBack()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Report Menu' })).toBeNull())
+    expect(window.location.hash).toBe(`#/report/${SAMPLE_REPORT.id}`)
+    await browserBack()
+    expect(await screen.findByRole('button', { name: /scan receipt/i })).toBeInTheDocument()
+  })
+
+  it('needs one Back, not two, once the menu was closed by its own button', async () => {
+    await openReport()
+    for (let i = 0; i < 2; i++) {
+      fireEvent.click(screen.getByRole('button', { name: 'Report menu' }))
+      const menu = await screen.findByRole('dialog', { name: 'Report Menu' })
+      fireEvent.click(within(menu).getByRole('button', { name: /close/i }))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Report Menu' })).toBeNull())
+    }
+    await browserBack()
+    expect(await screen.findByRole('button', { name: /scan receipt/i })).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/')
+  })
+
+  it('leaves no trace of a menu on the way to the next screen and back', async () => {
+    await openReport()
+    fireEvent.click(screen.getByRole('button', { name: 'Report menu' }))
+    const menu = await screen.findByRole('dialog', { name: 'Report Menu' })
+    fireEvent.click(within(menu).getByRole('button', { name: /close/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /add expense/i }))
+    await screen.findByLabelText('Amount')
+    await browserBack()
+    await screen.findByRole('heading', { level: 1, name: /Sample regional visit/ })
+    await browserBack()
+    expect(await screen.findByRole('button', { name: /scan receipt/i })).toBeInTheDocument()
+  })
+
+  it('goes home after Delete report in its menu, with nothing of the report behind it', async () => {
+    window.history.replaceState(null, '', `/#/report/${SAMPLE_REPORT.id}`)
+    await renderApp()
+    await screen.findByRole('heading', { level: 1, name: /Sample regional visit/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Report menu' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete report' }))
+    expect(await screen.findByRole('button', { name: /scan receipt/i })).toBeInTheDocument()
+    await settle()
+    expect(window.location.hash).toBe('#/')
+  })
+
+  it('keeps the menu open over a trip date that cannot be saved, and asks again next time', async () => {
+    await openReport()
+    fireEvent.click(screen.getByRole('button', { name: 'Report menu' }))
+    const menu = await screen.findByRole('dialog', { name: 'Report Menu' })
+    fireEvent.change(within(menu).getAllByLabelText(/start|from/i)[0], { target: { value: '0026-07-01' } })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await browserBack()
+    await browserBack()
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('dialog', { name: 'Report Menu' })).toBeInTheDocument()
+    expect(window.location.hash).toBe(`#/report/${SAMPLE_REPORT.id}`)
   })
 })
 
