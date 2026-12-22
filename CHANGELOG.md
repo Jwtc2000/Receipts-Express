@@ -22,8 +22,9 @@ merge to `main` that changes app behavior gets a version bump and a tag.
   and the separate Thanksgiving and winter colors.
 - Holiday decorations are off unless you turn them on. Until now they
   appeared by themselves.
-- Day banners in the exported PDF alternate between two greens instead of
-  running from teal to purple. No figure or label on a report changes.
+- Each day's header has its own color in the app again, and the exported PDF
+  uses the same six, chosen to go with the new look. No figure or label on a
+  report changes.
 - The privacy policy lists the new setting, `br.holidayDecorations`.
 
 ### Removed

@@ -29,6 +29,7 @@ import Icon from './icons'
 import DrawerSection from './DrawerSection'
 import ProjectSelect from './ProjectSelect'
 import { HeaderPlanes } from './decorative'
+import { contrastText, dayColor, rgbToCss } from '../colors'
 
 interface Props {
   reportId: string
@@ -717,7 +718,13 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
               return (
                 <Fragment key={expense.id}>
                   {dayNumber !== undefined && (
-                    <li className="day-divider">
+                    <li
+                      className="day-divider"
+                      style={{
+                        background: rgbToCss(dayColor(dayNumber)),
+                        color: rgbToCss(contrastText(dayColor(dayNumber))),
+                      }}
+                    >
                       <div className="day-divider-top">
                         <span className="day-divider-label">{dayLabel(dayNumber)}</span>
                         <span className="day-divider-date">{formatDate(expense.date)}</span>

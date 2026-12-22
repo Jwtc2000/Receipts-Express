@@ -58,6 +58,14 @@ describe('the report screen', () => {
     expect(undated).toHaveTextContent('No date')
   })
 
+  it('gives each day its own header colour', async () => {
+    await renderReport()
+    const days = [...document.querySelectorAll<HTMLElement>('.day-divider:not(.undated)')]
+    expect(days.length).toBeGreaterThan(1)
+    expect(new Set(days.map((d) => d.style.background)).size).toBe(days.length)
+    for (const d of days) expect(d.style.color).toBe('rgb(255, 255, 255)')
+  })
+
   it('orders a day by the time on each receipt', async () => {
     const db = await import('../db')
     await db.saveReport(SAMPLE_REPORT)

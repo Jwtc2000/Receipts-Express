@@ -9,13 +9,10 @@ import {
 } from './colors'
 
 describe('dayColor', () => {
-  it('starts on the brand green and alternates, before the trip too', () => {
+  it('starts on the brand green, gives six days six colours, then cycles', () => {
     expect(dayColor(1)).toEqual(BRAND_GREEN)
-    expect(dayColor(2)).not.toEqual(BRAND_GREEN)
-    for (let day = -2; day <= 8; day++) {
-      expect(dayColor(day)).toEqual(dayColor(day + 2))
-      expect(dayColor(day)).not.toEqual(dayColor(day + 1))
-    }
+    expect(new Set([1, 2, 3, 4, 5, 6].map((d) => dayColor(d).join())).size).toBe(6)
+    for (let day = -5; day <= 6; day++) expect(dayColor(day)).toEqual(dayColor(day + 6))
   })
 })
 
@@ -41,7 +38,7 @@ describe('contrastText', () => {
       const lo = Math.min(a, b)
       return (hi + 0.05) / (lo + 0.05)
     }
-    for (let day = 1; day <= 2; day++) {
+    for (let day = 1; day <= 6; day++) {
       const bg = dayColor(day)
       const fg = contrastText(bg)
       const ratio = contrastRatio(relativeLuminance(bg), relativeLuminance(fg))

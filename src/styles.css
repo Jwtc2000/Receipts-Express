@@ -1445,11 +1445,9 @@ body {
   flex-direction: column;
 }
 
-/* One colour for every day. Each day used to get its own, and in winter the
-   cycle ran green, red, amber, teal: a red Day 2 read as an error whatever its
-   figures said. Colour is now kept for the one thing that is a warning, a day
-   over its meal allowance (.food-chip.over). Exported PDFs keep their own
-   per-day colours (colors.ts dayColor). */
+/* Each day's header has its own colour, set inline from colors.ts dayColor
+   and shared with the PDF. None is red: that is kept for a day over its meal
+   allowance (.food-chip.over). */
 .day-divider {
   display: flex;
   flex-wrap: wrap;
