@@ -8,6 +8,13 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.33.1] - 2026-12-22
+
+### Fixed
+- **Undo after a delete did not bring back receipt photos in Safari.** Undoing a
+  deleted expense failed, and a deleted report came back with no expenses in
+  it. The photos are now held in memory until the Undo has gone.
+
 ## [1.33.0] - 2026-12-22
 
 ### Added
