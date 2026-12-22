@@ -8,7 +8,7 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
-## [1.35.0] - 2026-12-22
+## [1.36.0] - 2026-12-22
 
 ### Added
 - **The PDF prints Chinese, Japanese, Korean, Arabic, Hebrew, Russian, Thai,
