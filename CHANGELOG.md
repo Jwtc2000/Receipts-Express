@@ -21,6 +21,12 @@ merge to `main` that changes app behavior gets a version bump and a tag.
   written, and says it again afterwards. An expense already on this device is
   left alone if the file has lost its photo. Sound backups restore as before.
 
+## [1.34.3] - 2026-12-22
+
+### Fixed
+- A photo with no readable amount, such as one taken sideways, could switch the
+  currency to yen. The currency is now filled in only together with an amount.
+
 ## [1.34.2] - 2026-12-22
 
 ### Fixed
