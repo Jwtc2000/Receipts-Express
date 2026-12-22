@@ -47,7 +47,7 @@ Flows worth driving:
   dialog. Builds before 1.26.0 ask with the browser's `confirm` instead,
   so accept the `dialog` there. The result shows in a `[role=status]` line.
 
-Restoring a live-version backup (CLAUDE.md rule 12): build `origin/main` in a
+Restoring a live-version backup (AGENTS.md rule 12): build `origin/main` in a
 worktree (`git worktree add --detach /tmp/live origin/main`, symlink
 `node_modules` when the lockfiles match), serve it on another port, make data
 there and back it up, then restore that file into this build. Restore a
