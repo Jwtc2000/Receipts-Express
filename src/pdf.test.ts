@@ -352,4 +352,39 @@ describe('exportReportPdf', () => {
     expect(['en-US', 'en', 'fr-CA', 'es-MX', undefined, 'not a locale'].map(paperFor)).toEqual(Array(6).fill('letter'))
     expect(['en-GB', 'de', 'fr-FR', 'ja-JP'].map(paperFor)).toEqual(Array(4).fill('a4'))
   })
+
+  it('takes a refund saved by an early version off the business total', async () => {
+    const lines = await summaryOf(makeReport(), [
+      makeExpense({ amount: 100 }),
+      makeExpense({ id: 'e2', amount: -40, personalAmount: -40 }),
+    ])
+    // It read $100.00, above rows of $100.00 and -$40.00.
+    expect(lines[lines.lastIndexOf('Business total') + 1]).toBe('$60.00')
+    expect(lines).not.toContain('PERSONAL')
+  })
+
+  it('breaks totals in many currencies into lines instead of running them off the page', async () => {
+    const codes = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY', 'CHF']
+    const lines = await summaryOf(
+      makeReport(),
+      codes.map((currency, i) => makeExpense({ id: `e${i}`, amount: 1234567.89, currency })),
+    )
+    const spent = lines.slice(lines.indexOf('Total spent') + 1, lines.lastIndexOf('Business total'))
+    expect(spent.length).toBeGreaterThan(1)
+    expect(spent.join(' ').split(' + ')).toHaveLength(codes.length)
+  })
+
+  it('writes a date the font cannot draw as yyyy-mm-dd', async () => {
+    const real = Date.prototype.toLocaleDateString
+    const spy = vi.spyOn(Date.prototype, 'toLocaleDateString').mockImplementation(function (this: Date, _l, o) {
+      return real.call(this, 'ja-JP', o)
+    })
+    try {
+      const lines = await summaryOf(makeReport(), [makeExpense()])
+      expect(lines).toContain('2026-07-18')
+      expect(lines.filter((l) => /\d\?/.test(l))).toEqual([])
+    } finally {
+      spy.mockRestore()
+    }
+  })
 })

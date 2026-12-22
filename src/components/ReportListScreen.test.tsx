@@ -517,3 +517,17 @@ describe('the home menu', () => {
     expect(within(menu).getByText(/Version 0\.0\.0-test/)).toBeInTheDocument()
   })
 })
+
+describe('making a report', () => {
+  it('makes one when Create is tapped twice', async () => {
+    const { db, props } = await renderList()
+    fireEvent.click(screen.getByRole('button', { name: /new report/i }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Report name' }), { target: { value: 'Twice' } })
+    const create = screen.getByRole('button', { name: 'Create' })
+    fireEvent.click(create)
+    fireEvent.click(create)
+    await waitFor(() => expect(props.onOpenReport).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 20))
+    expect(await db.listReports()).toHaveLength(1)
+  })
+})

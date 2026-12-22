@@ -21,6 +21,66 @@ merge to `main` that changes app behavior gets a version bump and a tag.
   written, and says it again afterwards. An expense already on this device is
   left alone if the file has lost its photo. Sound backups restore as before.
 
+## [1.34.2] - 2026-12-22
+
+### Fixed
+- **A replaced receipt no longer keeps the first one's details.** When the second
+  photo couldn't be read in full, the amount, date and merchant of the first
+  stayed beside it. They are now cleared. What you typed yourself stays.
+- **Undo brings back everything after a double tap on Delete.** A second tap on
+  Delete report could make Undo return the report without its photos, or not at
+  all. Delete expense, and Remove after adding many receipts, had the same
+  fault.
+- A photo with nothing readable in it says so, instead of "Details extracted".
+  One with no amount says that.
+- Going back while a photo or PDF is still being processed asks before dropping
+  it, and so does Open on the "Added to" message over an unsaved receipt.
+- Going back saves what you were typing in a menu or in a report's name.
+- Quick taps between screens no longer raise a false "your last change may not
+  have been saved" notice.
+- Going forward to a deleted expense shows its report, not an empty form.
+- Undo no longer closes a new report you are part-way through naming.
+- Escape cancels renaming a report instead of saving the new name.
+- Long report names, totals in several currencies and long Undo messages fit on
+  small screens and with large text. The Undo button used to be pushed off the
+  edge, and Scan receipt and Add many were cut off.
+- The new report form scrolls on a phone held sideways.
+
+## [1.34.1] - 2026-12-22
+
+### Fixed
+- **A refund saved before 1.13.0 comes off the business total.** Those versions
+  stored the whole of a refund as personal, so $100 with a $40 refund came to
+  $100. It is $60 now, and the refund also comes off that day's meals when it
+  was a meal.
+- The PDF's totals subtract exactly. An exact half cent in a conversion could be
+  rounded down, so a report showed $298.28 less $109.36 as $188.91. **A
+  converted figure on an existing report can move by one cent because of this.**
+- A day's meals in a currency with three decimals (such as the Kuwaiti dinar)
+  are no longer counted as over the allowance when they are under it, and the
+  CSV keeps the third decimal, as the PDF does.
+- Totals in many currencies go onto several lines in the PDF. They ran over
+  their labels and off the page.
+- The PDF shows accented letters, Polish and Czech amounts, minus signs and
+  dates that came out as "?" on phones set to some languages. Letters its font
+  lacks are drawn without their accents.
+- A personal part of a refund comes off what the employee owes.
+
+### Changed
+- **The total in US dollars is the sum of the rows above it.** Each converted
+  expense is rounded to the cent and then added, so adding up the PDF's "In USD"
+  column gives the printed total. Until now the total was converted in one go
+  and could differ by a cent or a few. **A report in more than one currency that
+  you already have can move by that much**, on screen and in the PDF.
+- An amount finer than its currency goes, such as $10.005, is refused when it is
+  typed. Two of them showed as $10.01 each and $20.01 together. One already
+  saved stays as it is.
+
+### Security
+- Receipt text that looks like a formula is also made harmless after a semicolon
+  or a line break. In countries that write decimals with a comma, spreadsheets
+  start a new cell there, and the formula ran.
+
 ## [1.34.0] - 2026-12-22
 
 ### Added

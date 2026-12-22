@@ -1,10 +1,22 @@
 import type { Expense, Report } from './types'
-import { formatMoney } from './types'
+import { currencyOf, formatMoney, moneyDecimals, roundMoney } from './types'
+
+/**
+ * The part of an expense the employee pays. Before 1.13.0 a refund, typed as a
+ * negative amount, was always saved with a personal portion equal to it,
+ * whatever was typed: the portion was cut down to the amount. Read as it is
+ * stored, that makes the whole refund personal, and the business total left
+ * the refund out. It is read as no personal portion, which is what was meant.
+ */
+export function personalPortion(expense: Pick<Expense, 'amount' | 'personalAmount'>): number {
+  const personal = expense.personalAmount ?? 0
+  return expense.amount < 0 && personal === expense.amount ? 0 : personal
+}
 
 /** The reimbursable portion of an expense — its amount minus whatever the
  * employee has designated as personal (not the company's to cover). */
 export function businessAmount(expense: Expense): number {
-  return expense.amount - (expense.personalAmount ?? 0)
+  return expense.amount - personalPortion(expense)
 }
 
 export interface FoodBalance {
@@ -18,8 +30,6 @@ export interface FoodBalance {
   /** Currencies with no exchange rate to convert the day's meals with. No figure is given when there are any. */
   missingRates: string[]
 }
-
-const currencyOf = (e: Expense) => e.currency.trim().toUpperCase() || 'USD'
 
 /** US dollars for one unit of a currency, or null when the report has no usable rate for it. */
 function usdRate(currency: string, rates: Report['exchangeRates']): number | null {
@@ -51,7 +61,7 @@ export function foodBalanceForDate(
   rates?: Report['exchangeRates'],
 ): FoodBalance {
   const meals = expenses.filter((e) => e.date === date && e.category === 'Meals')
-  const currencies = [...new Set(meals.map(currencyOf))]
+  const currencies = [...new Set(meals.map((e) => currencyOf(e.currency)))]
   const set = allowanceCurrency?.trim().toUpperCase()
   const currency = set || currencies[0] || 'USD'
   const none = { used: 0, allowance, remaining: allowance, over: false, currency, mixed: false, missingRates: [] }
@@ -63,18 +73,22 @@ export function foodBalanceForDate(
     if (missingRates.length > 0) return { ...none, missingRates }
   }
 
-  // Summed in whole cents per currency. As floating-point, three meals adding
+  // Rounded to the cent at each step. As floating-point, three meals adding
   // up to exactly the allowance (5.02 + 29.60 + 15.38 against 50) came out a
   // hair over it, and the day was flagged "$0.00 over".
-  let usedCents = 0
+  // The same went wrong in thousandths for a currency that has them (KWD).
+  const decimals = moneyDecimals(currency)
+  let used = 0
   for (const c of currencies) {
-    const cents = meals
-      .filter((e) => currencyOf(e) === c)
-      .reduce((sum, e) => sum + Math.round(businessAmount(e) * 100), 0)
-    usedCents += c === currency ? cents : Math.round((cents * usdRate(c, rates)!) / usdRate(currency, rates)!)
+    const own = moneyDecimals(c)
+    const spent = meals
+      .filter((e) => currencyOf(e.currency) === c)
+      .reduce((sum, e) => roundMoney(sum + roundMoney(businessAmount(e), own), own), 0)
+    used += c === currency ? spent : roundMoney((spent * usdRate(c, rates)!) / usdRate(currency, rates)!, decimals)
+    used = roundMoney(used, decimals)
   }
-  const remainingCents = Math.round(allowance * 100) - usedCents
-  return { ...none, used: usedCents / 100, remaining: remainingCents / 100, over: remainingCents < 0 }
+  const remaining = roundMoney(allowance - used, decimals)
+  return { ...none, used, remaining, over: remaining < 0 }
 }
 
 /** A day's food balance on a report, or null when the report has no allowance. */
@@ -113,9 +127,10 @@ export function foodUsedShare(balance: FoodBalance): number {
 export function personalTotalsByCurrency(expenses: Expense[]): Map<string, number> {
   const totals = new Map<string, number>()
   for (const e of expenses) {
-    const personal = e.personalAmount ?? 0
-    if (personal <= 0) continue
-    const currency = e.currency.trim().toUpperCase()
+    // A refund's own personal portion is negative, and comes off what is owed.
+    const personal = personalPortion(e)
+    if (personal === 0) continue
+    const currency = currencyOf(e.currency)
     totals.set(currency, (totals.get(currency) ?? 0) + personal)
   }
   return totals

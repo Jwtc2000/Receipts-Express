@@ -2,6 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import type { Report, Expense } from '../types'
 import {
   CURRENCY_CODE_MESSAGE,
+  currencyOf,
   ENTRY_YEAR_MESSAGE,
   formatMoney,
   formatTotal,
@@ -177,7 +178,7 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
   // ---- FOREIGN -> USD conversion (manually-entered rates; see Report Menu) ----
 
   const foreignCurrencies = [
-    ...new Set(expenses.map((e) => e.currency.trim().toUpperCase()).filter((c) => c && c !== 'USD')),
+    ...new Set(expenses.map((e) => currencyOf(e.currency)).filter((c) => c !== 'USD')),
   ].sort()
   // The allowance's own currency needs a rate too: a meal in another currency
   // is converted to it through US dollars.
@@ -225,17 +226,27 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
     }
   }
 
+  // Set once the rename is saved or cancelled: taking the focused field off
+  // the page can fire its blur, which would save again.
+  const renameEnded = useRef(false)
   const startRename = () => {
     if (!report) return
+    renameEnded.current = false
     setNameDraft(report.name)
     setRenaming(true)
   }
 
   const saveRename = async () => {
-    if (!report) return
+    if (!report || renameEnded.current) return
+    renameEnded.current = true
     const name = nameDraft.trim()
     setRenaming(false)
     await updateReport((latest) => (name && name !== latest.name ? { ...latest, name } : null))
+  }
+
+  const cancelRename = () => {
+    renameEnded.current = true
+    setRenaming(false)
   }
 
   const openMenu = async () => {
@@ -298,15 +309,25 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
     })
   }
 
+  // A second tap took a second snapshot, after the delete had started, and its
+  // Undo replaced the first one's: it put back the report without its photos,
+  // or nothing at all.
+  const deletingRef = useRef(false)
   const removeReport = async () => {
-    if (!report) return
+    if (!report || deletingRef.current) return
+    deletingRef.current = true
     // Kept in memory until the toast's Undo has gone: a question before the
     // delete is answered by habit, an Undo after it by someone who can see
     // what went.
-    const snapshot = await snapshotReport(report.id)
-    await deleteReport(report.id)
-    setMenuOpen(false)
-    onDeleted(`Deleted "${report.name}"`, () => restoreSnapshot(snapshot))
+    try {
+      const snapshot = await snapshotReport(report.id)
+      await deleteReport(report.id)
+      setMenuOpen(false)
+      onDeleted(`Deleted "${report.name}"`, () => restoreSnapshot(snapshot))
+    } catch (err) {
+      deletingRef.current = false
+      throw err
+    }
   }
 
   const saveTripSettings = async () => {
@@ -666,6 +687,9 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
               value={nameDraft}
               onChange={(e) => setNameDraft(e.target.value)}
               onBlur={() => void saveRename()}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && !e.nativeEvent.isComposing) cancelRename()
+              }}
             />
           </form>
         ) : (
