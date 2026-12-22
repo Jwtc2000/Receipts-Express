@@ -85,11 +85,53 @@ export const CATEGORIES = [
   'Other',
 ] as const
 
+/** A currency as every total compares it: trimmed capitals, and US dollars when blank. */
+export function currencyOf(currency: string): string {
+  return currency.trim().toUpperCase() || 'USD'
+}
+
+const currencyDigits = new Map<string, number>()
+
+/** How many decimals a currency is shown with: 2 for USD, 0 for JPY, 3 for KWD. */
+function displayDecimals(currency: string): number {
+  let digits = currencyDigits.get(currency)
+  if (digits === undefined) {
+    try {
+      digits = new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
+    } catch {
+      digits = 2 // Not a code: "€", saved by a version that took anything.
+    }
+    currencyDigits.set(currency, digits)
+  }
+  return digits
+}
+
+/** How many decimals an amount is kept to: two, or three where the currency has them (KWD, BHD). */
+export function moneyDecimals(currency: string): number {
+  return Math.max(2, displayDecimals(currencyOf(currency)))
+}
+
+/**
+ * Drop what floating point adds to a sum or a product. 64.05 at a rate of 0.9
+ * is exactly 57.645, but comes out as 57.644999999999996 and was rounded down.
+ */
+function withoutNoise(n: number): number {
+  return Number(n.toPrecision(14))
+}
+
+/** Round to a number of decimals, halves away from zero, and never to -0. */
+export function roundMoney(amount: number, decimals: number): number {
+  const scale = 10 ** decimals
+  return (Math.sign(amount) * Math.round(withoutNoise(Math.abs(amount) * scale))) / scale || 0
+}
+
 export function formatMoney(amount: number, currency: string): string {
+  const code = currencyOf(currency)
+  const rounded = roundMoney(amount, displayDecimals(code))
   try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount)
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).format(rounded)
   } catch {
-    return `${currency} ${amount.toFixed(2)}`
+    return `${code} ${rounded.toFixed(2)}`
   }
 }
 
@@ -104,7 +146,7 @@ export function formatTotal(expenses: { amount: number; currency: string }[]): s
   for (const e of expenses) {
     // Normalize case so "USD" and "usd" (e.g. from an older backup) merge
     // into one bucket instead of showing as two separate totals.
-    const currency = e.currency.trim().toUpperCase()
+    const currency = currencyOf(e.currency)
     totals.set(currency, (totals.get(currency) ?? 0) + e.amount)
   }
   return [...totals].map(([currency, amount]) => formatMoney(amount, currency)).join(' + ')
@@ -139,7 +181,7 @@ export function usdTotal(
 ): UsdTotal {
   const totals = new Map<string, number>()
   for (const e of expenses) {
-    const currency = e.currency.trim().toUpperCase()
+    const currency = currencyOf(e.currency)
     totals.set(currency, (totals.get(currency) ?? 0) + e.amount)
   }
   let total = 0
@@ -154,7 +196,7 @@ export function usdTotal(
       missingRates.push(currency)
       continue
     }
-    total += amount * rate
+    total += withoutNoise(withoutNoise(amount) * rate)
   }
   return { total, missingRates: missingRates.sort() }
 }

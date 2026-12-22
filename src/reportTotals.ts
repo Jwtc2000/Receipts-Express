@@ -1,6 +1,6 @@
 import type { Expense, Report } from './types'
-import { formatMoney, formatTotal, usdTotal } from './types'
-import { businessAmount, formatPersonalTotal } from './mealAllowance'
+import { currencyOf, formatMoney, formatTotal, roundMoney, usdTotal } from './types'
+import { businessAmount, formatPersonalTotal, personalPortion } from './mealAllowance'
 
 export interface ReportTotals {
   /** Everything spent, per currency: "$484.96 + €211.00". */
@@ -22,19 +22,17 @@ export interface ReportTotals {
   rates: string[]
 }
 
-const cents = (n: number) => Math.round(n * 100)
-
 /** The totals an exported report ends with. */
 export function reportTotals(report: Pick<Report, 'exchangeRates'>, expenses: Expense[]): ReportTotals {
-  const currencies = [...new Set(expenses.map((e) => e.currency.trim().toUpperCase()).filter(Boolean))].sort()
+  const currencies = [...new Set(expenses.map((e) => currencyOf(e.currency)))].sort()
   const foreign = currencies.filter((c) => c !== 'USD')
   const usd = usdTotal(expenses, report.exchangeRates)
   const personalUsd = usdTotal(
-    expenses.map((e) => ({ amount: e.personalAmount ?? 0, currency: e.currency })),
+    expenses.map((e) => ({ amount: personalPortion(e), currency: e.currency })),
     report.exchangeRates,
   )
   // Taken from the two rounded figures, so that the lines on the page add up.
-  const businessUsd = formatMoney((cents(usd.total) - cents(personalUsd.total)) / 100, 'USD')
+  const businessUsd = formatMoney(roundMoney(usd.total, 2) - roundMoney(personalUsd.total, 2), 'USD')
   const personal = formatPersonalTotal(expenses)
   const complete = usd.missingRates.length === 0
   const converted = foreign.length > 0 && complete

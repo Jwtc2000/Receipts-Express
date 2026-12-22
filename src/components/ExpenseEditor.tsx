@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Expense, Report } from '../types'
-import { CATEGORIES, CURRENCY_CODE_MESSAGE, ENTRY_YEAR_MESSAGE, isCurrencyCode, isEntryDate, isTimeOfDay, newId, todayIso } from '../types'
+import { CATEGORIES, CURRENCY_CODE_MESSAGE, ENTRY_YEAR_MESSAGE, isCurrencyCode, isEntryDate, isTimeOfDay, moneyDecimals, newId, roundMoney, todayIso } from '../types'
 import {
   getExpense,
   getReport,
@@ -623,6 +623,14 @@ export default function ExpenseEditor({
       })
       return null
     }
+    // Smaller than the currency's smallest coin: 10.005 is shown as $10.01,
+    // and two of them total $20.01. One saved before keeps saving as it is.
+    const decimals = moneyDecimals(currency)
+    const tooFine = (n: number) => Number.isFinite(n) && roundMoney(n, decimals) !== n
+    if (tooFine(amount) && amount !== existing?.amount) {
+      setInvalid({ field: 'amount', message: `Check the amount: ${currency} has ${decimals} decimal places at most.` })
+      return null
+    }
     // Only a date typed now is held to the year range: as with the currency,
     // one saved by an earlier version keeps saving while it is left alone.
     if (draft.date && !isEntryDate(draft.date) && draft.date !== existing?.date) {
@@ -662,6 +670,13 @@ export default function ExpenseEditor({
       setInvalid({
         field: 'personalAmount',
         message: `The personal amount can't be more than the expense total of ${amount.toFixed(2)}.`,
+      })
+      return null
+    }
+    if (tooFine(personalAmount) && personalAmount !== existing?.personalAmount) {
+      setInvalid({
+        field: 'personalAmount',
+        message: `Check the personal amount: ${currency} has ${decimals} decimal places at most.`,
       })
       return null
     }
