@@ -1,10 +1,10 @@
-# Pilot Proposal: Receipts Express for Travel Expense Filing
+# Pilot Proposal: Fareleaf for Travel Expense Filing
 
 > **Status: PROPOSAL.** This document proposes a departmental pilot. It is
 > not an approved, endorsed, or production system for any organization,
 > and it is pending whatever governance review process your organization
 > requires before adopting a new tool. Nothing here should be read as
-> FedEx approval, endorsement, or affiliation — Receipts Express is an
+> FedEx approval, endorsement, or affiliation — Fareleaf is an
 > independent personal project (see the README's
 > [Disclaimer & Data Guidance](../README.md#disclaimer--data-guidance)
 > section).
@@ -24,14 +24,14 @@
 
 | Field | Proposed Answer |
 | --- | --- |
-| **Pilot name** | Receipts Express — standardized receipt-to-PDF capture |
+| **Pilot name** | Fareleaf — standardized receipt-to-PDF capture |
 | **Owner** | TBD — proposing department's pilot sponsor |
 | **Backup owner** | TBD |
 | **Start / End date** | TBD, pending governance approval |
 | **Station / Region / Hub** | TBD — proposed for a single department or team first |
 | **Problem statement** | Travel expense filing is slow and error-prone when receipts are kept loose (paper or camera roll) until trip's end, then manually reconstructed into a report. |
 | **Current process** | Employee collects paper or photo receipts during travel, then at trip's end — often days or weeks later — manually transcribes merchant, date, and amount for each into whatever expense system the organization uses. |
-| **Proposed use case** | Employee scans each receipt with Receipts Express as it's incurred — by camera photo, or by uploading a PDF (single- or multi-page, e.g. an emailed invoice); the app extracts merchant/date/total via on-device OCR for the employee to review; at trip's end, the employee exports one polished PDF (or CSV) covering the whole trip and attaches it to their organization's actual expense system. Receipts Express does not replace or integrate with any expense or fiscal system — it standardizes and speeds up the capture step that happens before that system. |
+| **Proposed use case** | Employee scans each receipt with Fareleaf as it's incurred — by camera photo, or by uploading a PDF (single- or multi-page, e.g. an emailed invoice); the app extracts merchant/date/total via on-device OCR for the employee to review; at trip's end, the employee exports one polished PDF (or CSV) covering the whole trip and attaches it to their organization's actual expense system. Fareleaf does not replace or integrate with any expense or fiscal system — it standardizes and speeds up the capture step that happens before that system. |
 
 ## 2. Audience and Scope
 

@@ -250,6 +250,9 @@ describe('a record with every field set', () => {
     saveProfile(EVERY_PROFILE_FIELD)
     expect(await exportBackup()).toBe(true)
     const exported = shareOrDownloadFile.mock.calls[0][0] as File
+    // The id from before the rename to Fareleaf. Earlier versions refuse any
+    // other, so it has to stay for them to restore a backup made today.
+    expect(JSON.parse(await exported.text()).app).toBe('receipts-express')
 
     resetFakeIndexedDB()
     localStorage.clear()

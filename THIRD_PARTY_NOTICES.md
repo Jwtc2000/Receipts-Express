@@ -1,9 +1,9 @@
-# Third-Party Notices — Receipts Express
+# Third-Party Notices — Fareleaf
 
-Receipts Express 1.17.0. Compiled 2026-11-23 from the packages installed in `node_modules/`
+Fareleaf 1.17.0 (then called Receipts Express). Compiled 2026-11-23 from the packages installed in `node_modules/`
 and from the build they produce.
 
-Receipts Express itself is licensed under the Apache License, Version 2.0, Copyright 2026
+Fareleaf itself is licensed under the Apache License, Version 2.0, Copyright 2026
 Jordan Campbell. That text ships to every user as `LICENSE.txt`. **This file is about other
 people's code, not that.**
 
@@ -156,7 +156,7 @@ because the two are read from different files: the banner says 2022, and
 `"license": "MIT OR SEE LICENSE IN FEEL-FREE.md"`, and its `LICENSE.md` closes under a heading
 `Exemptions` with the line `Please either apply this, the MIT license, or the license in
 './FEEL-FREE.md'`. That is a choice, the same shape as DOMPurify's in §4.2, so the recipient
-elects. **Receipts Express elects MIT**, and recording that here is what puts the election on
+elects. **Fareleaf elects MIT**, and recording that here is what puts the election on
 the record.
 
 The alternative, `node_modules/rgbcolor/FEEL-FREE.md`, is a URL line followed by three
@@ -349,7 +349,7 @@ and no byte of it is distributed (§10), so its `NOTICE` is not this distributio
 reproduce. No Apache-2.0 component that reaches users ships one, so §4(d) has no content to
 reproduce.
 
-Receipts Express itself also has no `NOTICE` file, which is deliberate — adding one would
+Fareleaf itself also has no `NOTICE` file, which is deliberate — adding one would
 create an ongoing §4(d) obligation for every downstream fork and buys nothing the `LICENSE`
 does not already give.
 
@@ -360,7 +360,7 @@ does not already give.
 | dompurify | 3.5.1 | `@license DOMPurify 3.5.1 \| (c) Cure53 and other contributors \| Released under the Apache license 2.0 and Mozilla Public License 2.0 \| github.com/cure53/DOMPurify/blob/3.5.1/LICENSE` | https://github.com/cure53/DOMPurify |
 
 DOMPurify declares `"(MPL-2.0 OR Apache-2.0)"` — disjunctive, so the recipient elects.
-**Receipts Express elects Apache-2.0**, and recording that here is what puts the election on
+**Fareleaf elects Apache-2.0**, and recording that here is what puts the election on
 the record. On that election MPL-2.0's file-level source-disclosure duty never attaches. It
 arrives via jsPDF's `.html()` path and is unreachable dead code (§2.3); the header above
 survives minification intact in `assets/purify.es-*.js`, where it is the first thing in the

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Receipts Express — Pilot Presentation</title>
+  <title>Fareleaf — Pilot Presentation</title>
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg">
   <meta name="theme-color" content="#0f766e">
 
@@ -955,14 +955,13 @@
       <div class="brand-title">
         <svg class="brand-icon-svg" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
           <rect width="512" height="512" rx="96" fill="#0f766e"/>
-          <path d="M156 96h200a12 12 0 0 1 12 12v296l-26-18-27 18-27-18-27 18-27-18-27 18-27-18-26 18V108a12 12 0 0 1 12-12z" fill="#f8fafc"/>
-          <rect x="180" y="150" width="152" height="16" rx="8" fill="#0f766e"/>
-          <rect x="180" y="196" width="110" height="12" rx="6" fill="#94a3b8"/>
-          <rect x="180" y="228" width="110" height="12" rx="6" fill="#94a3b8"/>
-          <rect x="306" y="196" width="26" height="12" rx="6" fill="#64748b"/>
-          <rect x="306" y="228" width="26" height="12" rx="6" fill="#64748b"/>
+          <g transform="translate(42.16 14.16) scale(0.89)">
+    <path d="M116 396V236C116 164 174 106 246 106H396V266C396 338 338 396 266 396Z" fill="#fff"/>
+            <path d="M116 396L300 212M212 300H318M256 256H346" fill="none" stroke="#0f766e" stroke-width="22" stroke-linecap="round"/>
+            <path d="M116 396L88 424" stroke="#ffd9a8" stroke-width="26" stroke-linecap="round"/>
+          </g>
         </svg>
-        <span>Receipts Express</span>
+        <span>Fareleaf</span>
       </div>
       
       <div class="progress-track">
@@ -980,7 +979,7 @@
       <div class="slide active" id="slide-1">
         <canvas id="networkCanvas" class="network-canvas" aria-hidden="true"></canvas>
         <div style="z-index: 1; text-align: center;">
-          <h1 class="slide-title slide-title-large">Receipts Express</h1>
+          <h1 class="slide-title slide-title-large">Fareleaf</h1>
           <h2 class="slide-subtitle" style="color: #cbd5e1; font-weight: 400;">Standardized Receipt-to-PDF Capture</h2>
           <div style="display: inline-flex; gap: 10px; margin-top: 1rem;">
             <span class="table-badge badge-teal" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">Progressive Web App (Offline-First Shell)</span>
@@ -1020,7 +1019,7 @@
 
       <!-- Slide 3: The Solution -->
       <div class="slide" id="slide-3">
-        <h1 class="slide-title">Enter Receipts Express</h1>
+        <h1 class="slide-title">Enter Fareleaf</h1>
         <h2 class="slide-subtitle">A fast, private utility running entirely on your device</h2>
         
         <div class="slide-content-grid" style="grid-template-columns: 1.25fr 0.75fr; align-items: center;">
@@ -1051,7 +1050,7 @@
           </div>
           
           <div class="slide-image-container">
-            <img src="../assets/receipt_scanner_view.jpg" alt="Receipts Express expense editor after scanning a receipt, with merchant, amount, and date auto-filled by on-device OCR" class="screenshot-preview">
+            <img src="../assets/receipt_scanner_view.jpg" alt="Fareleaf expense editor after scanning a receipt, with merchant, amount, and date auto-filled by on-device OCR" class="screenshot-preview">
           </div>
         </div>
       </div>
@@ -1064,7 +1063,7 @@
         <div class="slide-content-grid">
           <div>
             <p class="lead" style="margin-bottom: 1rem;">
-              Receipts Express's pilot governance structure is formatted after the <strong>AI Pilot Program Template</strong> published in the public GitHub repository arigatoexpress/AI-Efficiency:
+              Fareleaf's pilot governance structure is formatted after the <strong>AI Pilot Program Template</strong> published in the public GitHub repository arigatoexpress/AI-Efficiency:
             </p>
             <p style="color: #94a3b8; font-size: 0.95rem; line-height: 1.5; margin-bottom: 1rem;">
               Credit to that repository — <a href="https://github.com/arigatoexpress/AI-Efficiency" target="_blank" rel="noopener noreferrer" style="color: #ea580c; text-decoration: none; font-weight: 500;">arigatoexpress/AI-Efficiency</a> — for establishing the risk-review format we apply to this pilot proposal.
@@ -1089,7 +1088,7 @@
                 <td><span class="table-badge badge-orange">Confidential</span></td>
               </tr>
               <tr>
-                <td><strong>AI Engine Location</strong> <span class="info-tip" tabindex="0" aria-label="Governance application: AI Engine Location">?<span class="tip-bubble"><strong>AI Engine Location:</strong> organizations commonly restrict transmitting private data to unapproved cloud AI endpoints. Receipts Express avoids the question by self-hosting the Tesseract.js OCR engine, and self-hosting PDF.js for PDF-receipt rasterization the same way. All text recognition and PDF processing runs on your device inside your browser sandbox, and nothing is sent to an external service. The engine files themselves are not part of the install-time precache: they are downloaded from the app's own origin the first time you scan a receipt or open a PDF, then cached for reuse.</span></span></td>
+                <td><strong>AI Engine Location</strong> <span class="info-tip" tabindex="0" aria-label="Governance application: AI Engine Location">?<span class="tip-bubble"><strong>AI Engine Location:</strong> organizations commonly restrict transmitting private data to unapproved cloud AI endpoints. Fareleaf avoids the question by self-hosting the Tesseract.js OCR engine, and self-hosting PDF.js for PDF-receipt rasterization the same way. All text recognition and PDF processing runs on your device inside your browser sandbox, and nothing is sent to an external service. The engine files themselves are not part of the install-time precache: they are downloaded from the app's own origin the first time you scan a receipt or open a PDF, then cached for reuse.</span></span></td>
                 <td><span class="table-badge badge-teal">On-Device Only</span></td>
               </tr>
               <tr>
@@ -1101,7 +1100,7 @@
                 <td><span class="table-badge badge-teal">User must verify OCR</span></td>
               </tr>
               <tr>
-                <td><strong>Tool approval status</strong> <span class="info-tip" tabindex="0" aria-label="Governance application: Tool approval status">?<span class="tip-bubble"><strong>Tool approval status:</strong> no organization has reviewed, endorsed, or approved Receipts Express for use with its data. PILOT.md is the proposal asking for that review to start; until it happens, everything in this table is the author's own assessment.</span></span></td>
+                <td><strong>Tool approval status</strong> <span class="info-tip" tabindex="0" aria-label="Governance application: Tool approval status">?<span class="tip-bubble"><strong>Tool approval status:</strong> no organization has reviewed, endorsed, or approved Fareleaf for use with its data. PILOT.md is the proposal asking for that review to start; until it happens, everything in this table is the author's own assessment.</span></span></td>
                 <td><span class="table-badge badge-orange">Not yet reviewed</span></td>
               </tr>
             </table>
@@ -1147,14 +1146,14 @@
               <div>
                 <strong style="font-size: 1rem; display: block; color: #ffffff;">3. Desktop (Chrome/Edge)</strong>
                 <p style="font-size: 0.82rem; color: #cbd5e1; line-height: 1.3;">
-                  Click the <strong>Install icon</strong> in the address bar, or select <strong>Install Receipts Express</strong> from the settings menu.
+                  Click the <strong>Install icon</strong> in the address bar, or select <strong>Install Fareleaf</strong> from the settings menu.
                 </p>
               </div>
             </div>
           </div>
           
           <div class="slide-image-container">
-            <img src="../assets/expense_reports_view.jpg" alt="Receipts Express expense report, with entries grouped and totaled by day of the trip" class="screenshot-preview">
+            <img src="../assets/expense_reports_view.jpg" alt="Fareleaf expense report, with entries grouped and totaled by day of the trip" class="screenshot-preview">
           </div>
         </div>
       </div>
@@ -1181,7 +1180,7 @@
           <div class="backup-demo-container">
             <h4 style="font-family: var(--font-display); font-size: 1.1rem; color: #fff;">In-App Backup Dashboard</h4>
             <p style="font-size: 0.85rem; color: #94a3b8;">
-              Receipts Express includes local backup controls to bundle all database records & base64 images into a single JSON file.
+              Fareleaf includes local backup controls to bundle all database records & base64 images into a single JSON file.
             </p>
             
             <div class="backup-demo-card">
@@ -1229,7 +1228,7 @@
           </div>
           
           <div class="slide-image-container">
-            <img src="../assets/backup_view.jpg" alt="Receipts Express home screen showing the Back up your receipts card" class="screenshot-preview">
+            <img src="../assets/backup_view.jpg" alt="Fareleaf home screen showing the Back up your receipts card" class="screenshot-preview">
           </div>
         </div>
       </div>
@@ -1266,7 +1265,7 @@
     <footer class="deck-footer">
       <div class="footer-meta">
         <div>
-          Introduction to Receipts Express | <a href="../" class="footer-app-link">← Open the app</a> | Github: <a href="https://github.com/Jwtc2000" target="_blank" rel="noopener noreferrer">Jwtc2000</a> | <a href="https://github.com/Jwtc2000/Receipts-Express/issues" target="_blank" rel="noopener noreferrer" style="color: var(--teal); text-decoration: none; font-weight: 500;">Report Bug</a> | Inspired by <a href="https://github.com/arigatoexpress/AI-Efficiency" target="_blank" rel="noopener noreferrer">AI-Efficiency</a>
+          Introduction to Fareleaf | <a href="../" class="footer-app-link">← Open the app</a> | Github: <a href="https://github.com/Jwtc2000" target="_blank" rel="noopener noreferrer">Jwtc2000</a> | <a href="https://github.com/Jwtc2000/Receipts-Express/issues" target="_blank" rel="noopener noreferrer" style="color: var(--teal); text-decoration: none; font-weight: 500;">Report Bug</a> | Inspired by <a href="https://github.com/arigatoexpress/AI-Efficiency" target="_blank" rel="noopener noreferrer">AI-Efficiency</a>
         </div>
         <div style="margin-top: 0.25rem;">
           Independent personal project — no affiliation with, endorsement from, or approval by FedEx or any employer.
@@ -1491,7 +1490,7 @@
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `receipts-express-pilot-mock-backup.json`;
+          a.download = `fareleaf-pilot-mock-backup.json`;
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);

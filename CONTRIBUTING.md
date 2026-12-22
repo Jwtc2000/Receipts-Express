@@ -1,6 +1,6 @@
 # Contributing
 
-Receipts Express is a personal project maintained by one person. Issues and pull requests are
+Fareleaf is a personal project maintained by one person. Issues and pull requests are
 welcome, but read this first — it is short, and every line of it matters legally.
 
 ## Licence

@@ -1,6 +1,6 @@
-# Receipts Express Pilot Presentation
+# Fareleaf Pilot Presentation
 
-This markdown file represents the content of the interactive slide deck designed for co-workers who want to participate in the departmental pilot of **Receipts Express**. 
+This markdown file represents the content of the interactive slide deck designed for co-workers who want to participate in the departmental pilot of **Fareleaf**. 
 
 Independent personal project — no affiliation with, endorsement from, or approval by FedEx or any employer.
 
@@ -8,7 +8,7 @@ Independent personal project — no affiliation with, endorsement from, or appro
 > is not an approved, endorsed, or production system for any organization, and
 > it is pending whatever governance review process your organization requires
 > before adopting a new tool. Nothing here should be read as FedEx approval,
-> endorsement, or affiliation — Receipts Express is an independent personal
+> endorsement, or affiliation — Fareleaf is an independent personal
 > project (see the README's
 > [Disclaimer & Data Guidance](../README.md#disclaimer--data-guidance)
 > section, and [PILOT.md](./PILOT.md) for the proposal itself).
@@ -20,7 +20,7 @@ Independent personal project — no affiliation with, endorsement from, or appro
 
 ## Slide 1: Cover
 
-### Receipts Express
+### Fareleaf
 **Standardized Receipt-to-PDF Capture**
 
 * **Progressive Web App (Offline-First)**: Runs locally on your device. The app itself is cached when you install it; the OCR and PDF engines are fetched from the app's own origin the first time you use them, and are cached from then on.
@@ -47,7 +47,7 @@ Independent personal project — no affiliation with, endorsement from, or appro
 
 ## Slide 3: The Solution
 
-### Enter Receipts Express
+### Enter Fareleaf
 *A fast, private utility running entirely on your device*
 
 #### Key Pilot Features:
@@ -58,7 +58,7 @@ Independent personal project — no affiliation with, endorsement from, or appro
 * **On-Device Storage**: Data stays in your browser's storage sandbox ([IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API)), which keeps it separate from other websites and other apps. Zero servers are involved. The app does not separately encrypt what it stores — what protects it is your device: your screen lock, your account password, and your device's disk encryption. Anyone with your unlocked device and browser profile can open the app and read what is in it, so use it only on a device you control.
 * **Local PDF Export**: Generates a comprehensive trip summary followed by full-page receipt images.
 
-![Receipts Express expense editor after scanning a receipt, with merchant, amount, and date auto-filled by on-device OCR](../assets/receipt_scanner_view.jpg)
+![Fareleaf expense editor after scanning a receipt, with merchant, amount, and date auto-filled by on-device OCR](../assets/receipt_scanner_view.jpg)
 
 ---
 
@@ -67,7 +67,7 @@ Independent personal project — no affiliation with, endorsement from, or appro
 ### Governance & Guidelines
 *Where this pilot's governance format comes from, and what it does not imply*
 
-Receipts Express's pilot governance structure is formatted after the **AI Pilot Program Template** published in the public GitHub repository [arigatoexpress/AI-Efficiency](https://github.com/arigatoexpress/AI-Efficiency).
+Fareleaf's pilot governance structure is formatted after the **AI Pilot Program Template** published in the public GitHub repository [arigatoexpress/AI-Efficiency](https://github.com/arigatoexpress/AI-Efficiency).
 
 * **Inspiration Source**: [arigatoexpress/AI-Efficiency](https://github.com/arigatoexpress/AI-Efficiency). We credit their checklist for establishing the risk-review format we apply to this pilot proposal.
 * **Why this matters**: Working through a standardized governance checklist before proposing a tool is what surfaces the privacy, legal, and risk questions early, while they are still cheap to answer. The answers below are the author's own self-assessment; no organization has reviewed or accepted them.
@@ -82,8 +82,8 @@ Receipts Express's pilot governance structure is formatted after the **AI Pilot 
 | **Tool approval status** | Not yet reviewed by any organization's governance process — [PILOT.md](./PILOT.md) is the proposal to start that review |
 
 > **How Governance Applies to this Pilot:**
-> * **Data Classification**: Receipts contain names, merchant locations, purchase itemizations, and partial card numbers. That is Confidential employee financial data, and it falls under whatever privacy requirements your organization applies at that classification. Receipts Express keeps all of it local, inside your browser profile's sandboxed storage. Whether that is sufficient for your organization is your organization's reviewer's call, not this deck's.
-> * **AI Engine Location**: Organizations commonly restrict transmitting private data to unapproved cloud AI endpoints. Receipts Express avoids the question by self-hosting the Tesseract.js OCR engine, and self-hosting PDF.js for PDF-receipt rasterization the same way. All text recognition and PDF processing runs on your device inside your browser sandbox, and nothing is sent to an external service. The engine files themselves are not part of the install-time precache: they are downloaded from the app's own origin the first time you scan a receipt or open a PDF, then cached for reuse.
+> * **Data Classification**: Receipts contain names, merchant locations, purchase itemizations, and partial card numbers. That is Confidential employee financial data, and it falls under whatever privacy requirements your organization applies at that classification. Fareleaf keeps all of it local, inside your browser profile's sandboxed storage. Whether that is sufficient for your organization is your organization's reviewer's call, not this deck's.
+> * **AI Engine Location**: Organizations commonly restrict transmitting private data to unapproved cloud AI endpoints. Fareleaf avoids the question by self-hosting the Tesseract.js OCR engine, and self-hosting PDF.js for PDF-receipt rasterization the same way. All text recognition and PDF processing runs on your device inside your browser sandbox, and nothing is sent to an external service. The engine files themselves are not part of the install-time precache: they are downloaded from the app's own origin the first time you scan a receipt or open a PDF, then cached for reuse.
 > * **Data Egress Control**: The deployed app carries a Content-Security-Policy that restricts fetch, XMLHttpRequest, WebSocket, EventSource and beacon requests to the app's own origin, and blocks form submissions to other origins. It is delivered in a `<meta>` tag, because GitHub Pages cannot send custom response headers, so it does not govern top-level navigation — a compromised dependency could still navigate the page elsewhere. It is a strong control, not an absolute one.
 > * **Human-in-the-Loop**: OCR can misread numbers or dates. The engine only populates editable draft inputs; nothing is stored until you accept it. The user is the responsible human owner who must review and manually verify all dates and amounts before exporting the PDF. The app makes no claim that an exported PDF satisfies any employer's reimbursement policy or any tax authority's substantiation requirements — that responsibility stays with the user.
 
@@ -109,9 +109,9 @@ Installing the web app as a PWA **improves the odds** that the browser grants du
 #### Desktop (Chrome / Edge / Safari)
 1. Open the app link in Chrome or Edge.
 2. Click the **Install icon** inside the right side of the address bar.
-3. Alternatively, select **Install Receipts Express** from the browser's settings menu.
+3. Alternatively, select **Install Fareleaf** from the browser's settings menu.
 
-![Receipts Express expense report, with entries grouped and totaled by day of the trip](../assets/expense_reports_view.jpg)
+![Fareleaf expense report, with entries grouped and totaled by day of the trip](../assets/expense_reports_view.jpg)
 
 ---
 
@@ -128,7 +128,7 @@ Since all receipts and images are stored locally in the browser database (Indexe
 * On iPhone and iPad, Safari clears a site's data after about a week without a visit, unless the browser has granted the app durable storage. Installing the app to the Home Screen makes that grant likelier but does not assure it.
 
 #### In-App Backup Dashboard
-Receipts Express includes local backup controls to bundle all database records & base64 images into a single `.json` file:
+Fareleaf includes local backup controls to bundle all database records & base64 images into a single `.json` file:
 * **The Stale Warning**: The app displays a warning card on the home screen if data goes unbacked-up for more than **7 days**.
 * **One-Click Export**: Click **Back up now** to package the database and trigger the browser download/native share sheet.
 
@@ -142,10 +142,10 @@ Receipts Express includes local backup controls to bundle all database records &
 Nothing can make browser storage permanent, so the way to avoid losing receipt data while piloting the web application is to keep a copy outside it. Participants should follow these backup guidelines:
 
 1. **Save JSON Backups — Local First, Then Cloud**: When clicking "Back up now", the app generates a single `.json` file containing all data. **Easiest:** save it straight to your device's local storage (Downloads or Files app) first — no login, no upload wait. **Then**, for redundancy, copy that same file into whatever storage your organization approves for data at this classification, under an `Expenses-Backup` folder. The backup file carries the receipt images and all extracted text in the clear, so it is as sensitive as the receipts themselves.
-2. **Backup Frequency Rule**: Always export a fresh backup after scanning new receipts on a trip. Do not ignore the in-app "Back up your receipts" warning. Treat Receipts Express as a **capture utility, not a long-term archive**. Export the final expense report PDF promptly.
+2. **Backup Frequency Rule**: Always export a fresh backup after scanning new receipts on a trip. Do not ignore the in-app "Back up your receipts" warning. Treat Fareleaf as a **capture utility, not a long-term archive**. Export the final expense report PDF promptly.
 3. **Cross-Device Restore**: If you upgrade your phone or switch browsers, export a backup JSON from your old device and click **Restore** on the new device to bring your reports, receipts, and images across. Restore is not a merge: records already on the device that share an ID with a record in the backup are overwritten by the backup's version, and the app asks you to confirm before it writes. Restoring an older backup on top of newer edits replaces those edits, so restore onto the device that has less recent data, not more.
 
-![Receipts Express home screen showing the Back up your receipts card](../assets/backup_view.jpg)
+![Fareleaf home screen showing the Back up your receipts card](../assets/backup_view.jpg)
 
 ---
 
@@ -169,4 +169,4 @@ Try the app on synthetic receipts you make up, or on your own personal ones. Sca
 
 ---
 
-*Introduction to Receipts Express | Github: [Jwtc2000](https://github.com/Jwtc2000) | [Report a bug](https://github.com/Jwtc2000/Receipts-Express/issues) | Inspired by [AI-Efficiency](https://github.com/arigatoexpress/AI-Efficiency)*
+*Introduction to Fareleaf | Github: [Jwtc2000](https://github.com/Jwtc2000) | [Report a bug](https://github.com/Jwtc2000/Receipts-Express/issues) | Inspired by [AI-Efficiency](https://github.com/arigatoexpress/AI-Efficiency)*

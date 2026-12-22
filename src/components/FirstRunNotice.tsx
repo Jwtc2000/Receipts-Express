@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { needsAcceptance, recordAcceptance } from '../terms'
+import { needsAcceptance, readAcceptance, recordAcceptance } from '../terms'
 
 /**
  * Everything inside the dialog that Tab can reach. Written generally rather
@@ -94,6 +94,10 @@ export default function FirstRunNotice({ onOpenChange }: Props) {
 
   if (!show) return null
 
+  // Someone who accepted the terms before the app was renamed, and may wonder
+  // whose app this is and where their receipts went.
+  const knewOldName = (readAcceptance()?.version ?? '9999') < '2026-12-21'
+
   const accept = () => {
     recordAcceptance()
     setShow(false)
@@ -108,9 +112,18 @@ export default function FirstRunNotice({ onOpenChange }: Props) {
         aria-modal="true"
         aria-labelledby="first-run-title"
       >
-        <h2 id="first-run-title">Before you start</h2>
+        <h2 id="first-run-title">
+          {knewOldName ? 'Receipts Express is now Fareleaf' : 'Before you start'}
+        </h2>
+        {knewOldName && (
+          <p>
+            Your reports and receipts are all still here. An icon already on your Home Screen may
+            keep the old name and still works. Don't delete it to refresh it without a backup:
+            deleting it can erase your receipts.
+          </p>
+        )}
         <p>
-          Receipts Express keeps every receipt and report on your own device. There are no
+          Fareleaf keeps every receipt and report on your own device. There are no
           accounts and no servers, and nothing you scan is sent to anyone.
         </p>
         <p>

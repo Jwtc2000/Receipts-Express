@@ -1,4 +1,4 @@
-# Receipts Express
+# Fareleaf
 
 [![Build, test, and deploy](https://github.com/Jwtc2000/Receipts-Express/actions/workflows/deploy.yml/badge.svg)](https://github.com/Jwtc2000/Receipts-Express/actions/workflows/deploy.yml)
 
@@ -6,13 +6,13 @@ Scan receipts, organize expense reports, and export polished PDFs — all in you
 
 **Live app: <https://jwtc2000.github.io/Receipts-Express/>**
 
-Receipts Express is a **Progressive Web App (PWA)**: it runs on iOS, Android, and desktop from a single codebase, can be installed to your home screen like a native app, and keeps working offline. No accounts, no servers — every receipt stays on your device.
+Fareleaf, called Receipts Express before version 1.27.0, is a **Progressive Web App (PWA)**: it runs on iOS, Android, and desktop from a single codebase, can be installed to your home screen like a native app, and keeps working offline. No accounts, no servers — every receipt stays on your device.
 
 ---
 
 ## Pilot Program & Presentations
 
-If you are a co-worker looking to help pilot Receipts Express, check out the following resources:
+If you are a co-worker looking to help pilot Fareleaf, check out the following resources:
 * **[Pilot Proposal (docs/PILOT.md)](./docs/PILOT.md)**: Standardized capture proposal for departments.
 * **[Interactive Slide Deck (docs/pilot-deck.html)](./docs/pilot-deck.html)**: Interactive presentation slideshow for team meetings.
 * **[Slide Deck Content (docs/PILOT_DECK.md)](./docs/PILOT_DECK.md)**: Markdown version of the presentation deck.
@@ -36,7 +36,7 @@ If you are new here, you might be wondering where you have landed. Here is a sim
 
 ## Why This Exists
 
-Expense reports get filed late because filing them is tedious: receipts pile up loose — paper or camera-roll photos — until the trip is over, and then someone has to sit down and reconstruct merchants, dates, and totals from a stack of faded thermal paper. Receipts Express is built to make that fast and frictionless enough that reports actually get filed on time: scan each receipt as you go, organize them into a report as the trip happens, and export one polished PDF at the end, ready to hand to whatever fiscal or expense system your organization uses. That's the goal the app is designed around.
+Expense reports get filed late because filing them is tedious: receipts pile up loose — paper or camera-roll photos — until the trip is over, and then someone has to sit down and reconstruct merchants, dates, and totals from a stack of faded thermal paper. Fareleaf is built to make that fast and frictionless enough that reports actually get filed on time: scan each receipt as you go, organize them into a report as the trip happens, and export one polished PDF at the end, ready to hand to whatever fiscal or expense system your organization uses. That's the goal the app is designed around.
 
 ---
 

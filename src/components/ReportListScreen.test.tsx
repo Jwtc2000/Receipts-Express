@@ -140,7 +140,7 @@ describe('backing up', () => {
     await waitFor(() => expect(backupNote()).toHaveTextContent('Backup file created — check it saved'))
 
     const [file] = shareOrDownloadFile.mock.calls[0] as [File]
-    expect(file.name).toMatch(/^receipts-express-backup-\d{4}-\d{2}-\d{2}\.json$/)
+    expect(file.name).toMatch(/^fareleaf-backup-\d{4}-\d{2}-\d{2}\.json$/)
     const { validateBackup } = await import('../backup')
     const plan = await validateBackup(file)
     expect(plan.counts).toMatchObject({ reports: 1, expenses: 8, overwrites: 9 })
@@ -318,10 +318,10 @@ describe('restoring a backup', () => {
     await waitFor(() => expect(backupNote()).toHaveTextContent("Couldn't restore: That file isn't valid JSON"))
 
     await pick(container, asFile({ ...oldBackup, version: 99 }))
-    await waitFor(() => expect(backupNote()).toHaveTextContent('made by a newer version of Receipts Express'))
+    await waitFor(() => expect(backupNote()).toHaveTextContent('made by a newer version of Fareleaf'))
 
     await pick(container, asFile({ ...oldBackup, app: 'something-else' }))
-    await waitFor(() => expect(backupNote()).toHaveTextContent('Not a Receipts Express backup file'))
+    await waitFor(() => expect(backupNote()).toHaveTextContent('Not a Fareleaf backup file'))
 
     expect(confirm).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).toBeNull()

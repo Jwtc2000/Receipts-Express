@@ -1,4 +1,7 @@
-# Rules for changing Receipts Express
+# Rules for changing Fareleaf
+
+The app was called Receipts Express before 1.27.0. The old name stays in the repository, the web address,
+the manifest `id` and the backup `app` id, because installs and backups depend on them.
 
 Everything a person has in this app lives on their device and in the backup files they keep, often for
 years. A change must not lose any of it, refuse to restore it, or quietly change the figures on a report.

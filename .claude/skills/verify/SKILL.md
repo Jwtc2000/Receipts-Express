@@ -1,11 +1,11 @@
 ---
 name: verify
-description: Build, run and drive Receipts Express end-to-end in headless Chromium
+description: Build, run and drive Fareleaf end-to-end in headless Chromium
 ---
 
-# Verifying Receipts Express
+# Verifying Fareleaf
 
-Receipts Express is a client-only React PWA (Vite). Surface = browser GUI.
+Fareleaf is a client-only React PWA (Vite). Surface = browser GUI.
 
 ## Build & serve
 

@@ -37,7 +37,7 @@ function snoozed(): boolean {
 }
 
 /**
- * Receipts Express keeps everything in IndexedDB with no server copy. On a
+ * Fareleaf keeps everything in IndexedDB with no server copy. On a
  * non-installed browser tab — Safari/iOS especially — that storage is *best
  * effort*: navigator.storage.persist() commonly returns false, and WebKit's
  * ITP evicts all site data after ~7 days without a visit. The existing
@@ -125,7 +125,7 @@ export default function StorageWarning() {
         <p>
           Storage here isn't guaranteed — on iPhone, Safari can clear it after about a
           week of not opening the app, with no server copy to restore from. Back up now,
-          so you have a copy off this device. Then add Receipts Express to your Home
+          so you have a copy off this device. Then add Fareleaf to your Home
           Screen, which makes the browser more likely to keep your data.
         </p>
       </div>
