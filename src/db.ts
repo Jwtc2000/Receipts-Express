@@ -1,4 +1,4 @@
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb'
 import type { Report, Expense, ReceiptImage } from './types'
 import { sortExpensesByDate } from './types'
 
@@ -25,6 +25,34 @@ interface BestReceiptsDB extends DBSchema {
  */
 function quiet(request: Promise<unknown>): void {
   request.catch(() => {})
+}
+
+/**
+ * Queue the photos of a write, and give back a way to wait for the whole
+ * transaction. Call it before any other request in the transaction.
+ *
+ * In a private window Safari refuses to store a photo. When another request
+ * had come first, the transaction then never finished, and every later read
+ * and write waited on it for good. And when it does finish, the transaction
+ * says only that it was aborted; the photo's own error says why, so that is
+ * the one passed on.
+ */
+function putImages(
+  tx: IDBPTransaction<BestReceiptsDB, ('reports' | 'expenses' | 'images')[], 'readwrite'>,
+  images: ReceiptImage[],
+): () => Promise<void> {
+  let refused: unknown
+  for (const image of images) {
+    tx.objectStore('images')
+      .put(image)
+      .catch((err: unknown) => {
+        refused ??= err
+      })
+  }
+  return () =>
+    tx.done.catch((err: unknown) => {
+      throw isPrivateWindowError(refused) ? refused : err
+    })
 }
 
 let dbPromise: Promise<IDBPDatabase<BestReceiptsDB>> | null = null
@@ -93,14 +121,36 @@ export async function saveReport(report: Report): Promise<void> {
   await db.put('reports', report)
 }
 
+/**
+ * Change a stored report, starting from what is stored now rather than from a
+ * copy a screen read earlier: another tab may have changed it since, and
+ * writing the copy back undid that, or brought back a report deleted there.
+ * `change` returns null to leave it as it is. Resolves to the report as it is
+ * stored afterwards, or undefined when it no longer exists.
+ */
+export async function updateReport(
+  id: string,
+  change: (stored: Report) => Report | null,
+): Promise<Report | undefined> {
+  const db = await getDB()
+  const tx = db.transaction('reports', 'readwrite')
+  const stored = await tx.store.get(id)
+  const updated = stored && change(stored)
+  if (updated) quiet(tx.store.put(updated))
+  await tx.done
+  return updated ?? stored
+}
+
 function expenseImageIds(expense: Pick<Expense, 'imageId' | 'extraImageIds'>): string[] {
   return [expense.imageId, ...(expense.extraImageIds ?? [])].filter((id): id is string => !!id)
 }
 
 export async function deleteReport(id: string): Promise<void> {
   const db = await getDB()
-  const expenses = await db.getAllFromIndex('expenses', 'by-report', id)
   const tx = db.transaction(['reports', 'expenses', 'images'], 'readwrite')
+  // Read inside the transaction, so an expense another tab is saving is either
+  // here to be deleted or finds the report gone.
+  const expenses = await tx.objectStore('expenses').index('by-report').getAll(id)
   for (const expense of expenses) {
     quiet(tx.objectStore('expenses').delete(expense.id))
     for (const imageId of expenseImageIds(expense)) quiet(tx.objectStore('images').delete(imageId))
@@ -127,6 +177,14 @@ export async function saveExpense(expense: Expense): Promise<void> {
   await db.put('expenses', expense)
 }
 
+/** The report an expense was to be saved in is gone: another tab deleted it. */
+export class ReportGoneError extends Error {
+  constructor() {
+    super('That report no longer exists')
+    this.name = 'ReportGoneError'
+  }
+}
+
 /**
  * Save an expense together with an optional receipt-image swap (one image
  * per page, for a multi-page PDF receipt), in one transaction: the new
@@ -134,18 +192,43 @@ export async function saveExpense(expense: Expense): Promise<void> {
  * are only removed once that succeeds. This way a failure (e.g. quota
  * exceeded) aborts the whole write instead of deleting the old receipt
  * pages and losing them before the replacement is safely stored.
+ *
+ * `newReport` is a report made for this expense, written with it: saved on its
+ * own first, it was left behind empty whenever the expense then failed to save.
+ *
+ * An expense whose report is not stored is refused with ReportGoneError.
+ * Nothing in the app lists an expense without its report, so it would look
+ * saved and never be seen again.
  */
 export async function saveExpenseWithImage(
   expense: Expense,
   newImages: ReceiptImage[],
   staleImageIds: string[],
+  newReport?: Report,
 ): Promise<void> {
   const db = await getDB()
-  const tx = db.transaction(['expenses', 'images'], 'readwrite')
-  for (const image of newImages) quiet(tx.objectStore('images').put(image))
+  const tx = db.transaction(['reports', 'expenses', 'images'], 'readwrite')
+  const finished = putImages(tx, newImages)
+  if (newReport) {
+    quiet(tx.objectStore('reports').put(newReport))
+  } else {
+    // A refused photo ends the transaction, and this read with it.
+    const found = await tx
+      .objectStore('reports')
+      .getKey(expense.reportId)
+      .catch(async (err: unknown) => {
+        await finished()
+        throw err
+      })
+    if (found === undefined) {
+      quiet(tx.done)
+      tx.abort()
+      throw new ReportGoneError()
+    }
+  }
   quiet(tx.objectStore('expenses').put(expense))
   for (const id of staleImageIds) quiet(tx.objectStore('images').delete(id))
-  await tx.done
+  await finished()
 }
 
 /** What one step of adding many receipts writes (see batch.ts). */
@@ -166,11 +249,11 @@ export interface BatchWrite {
 export async function saveBatch({ report, dropReportId, expenses, images }: BatchWrite): Promise<void> {
   const db = await getDB()
   const tx = db.transaction(['reports', 'expenses', 'images'], 'readwrite')
-  for (const image of images) quiet(tx.objectStore('images').put(image))
+  const finished = putImages(tx, images)
   if (report) quiet(tx.objectStore('reports').put(report))
   for (const expense of expenses) quiet(tx.objectStore('expenses').put(expense))
   if (dropReportId) quiet(tx.objectStore('reports').delete(dropReportId))
-  await tx.done
+  await finished()
 }
 
 export async function saveExpenses(expenses: Expense[]): Promise<void> {
@@ -237,6 +320,30 @@ export async function deleteImage(id: string): Promise<void> {
   const db = await getDB()
   await db.delete('images', id)
 }
+
+/** Every record, read at one moment, so a save in another tab can't fall between two reads. */
+export async function readEverything(): Promise<Snapshot> {
+  const db = await getDB()
+  const tx = db.transaction(['reports', 'expenses', 'images'])
+  const [reports, expenses, images] = await Promise.all([
+    tx.objectStore('reports').getAll(),
+    tx.objectStore('expenses').getAll(),
+    tx.objectStore('images').getAll(),
+  ])
+  return { reports: reports.sort((a, b) => b.createdAt - a.createdAt), expenses, images }
+}
+
+/**
+ * True when a photo was refused because this is a private window. Safari keeps
+ * no files for one, and says so only in the text of an UnknownError.
+ */
+export function isPrivateWindowError(err: unknown): boolean {
+  return /preparing Blob\/File data/i.test((err as Error | null)?.message ?? '')
+}
+
+export const PRIVATE_WINDOW_MESSAGE =
+  "Couldn't save: this looks like a private window, and Safari doesn't keep photos in one. " +
+  'Open Fareleaf in a normal window and add the receipt there. Anything saved in a private window is erased when it closes.'
 
 // ---- Undo ----
 
@@ -306,6 +413,9 @@ export async function importBackupData(
   const tx = db.transaction(['reports', 'expenses', 'images'], 'readwrite')
   const expenseStore = tx.objectStore('expenses')
   const imageStore = tx.objectStore('images')
+  // None of these is dropped below: every page written here is one a restored
+  // expense points at.
+  const finished = putImages(tx, images)
   // An expense being overwritten may point at receipt pages the backup's
   // version does not: the photo was replaced, removed or re-paged since the
   // backup was taken. Nothing would reference those pages afterwards, and
@@ -317,15 +427,17 @@ export async function importBackupData(
   // page id (the app never makes them, but a backup file can carry them),
   // and restoring one must not take the other's receipt away.
   const restoredIds = new Set(expenses.map((e) => e.id))
-  const stored = await expenseStore.getAll()
+  const stored = await expenseStore.getAll().catch(async (err: unknown) => {
+    await finished()
+    throw err
+  })
   const keep = new Set(expenses.flatMap((e) => expenseImageIds(e)))
   for (const e of stored) if (!restoredIds.has(e.id)) for (const id of expenseImageIds(e)) keep.add(id)
   for (const old of stored) {
     if (!restoredIds.has(old.id)) continue
-    for (const id of expenseImageIds(old)) if (!keep.has(id)) void imageStore.delete(id)
+    for (const id of expenseImageIds(old)) if (!keep.has(id)) quiet(imageStore.delete(id))
   }
-  for (const image of images) void imageStore.put(image)
-  for (const report of reports) void tx.objectStore('reports').put(report)
-  for (const expense of expenses) void expenseStore.put(expense)
-  await tx.done
+  for (const report of reports) quiet(tx.objectStore('reports').put(report))
+  for (const expense of expenses) quiet(expenseStore.put(expense))
+  await finished()
 }

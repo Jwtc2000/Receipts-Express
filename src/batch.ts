@@ -1,6 +1,6 @@
 import type { Expense, ReceiptImage, Report } from './types'
 import { compareIsoDates, daysBetween, isCurrencyCode, isEntryDate, newId, todayIso } from './types'
-import { getImage, imageSizes, listAllExpenses, listReports, saveBatch } from './db'
+import { getImage, imageSizes, isPrivateWindowError, PRIVATE_WINDOW_MESSAGE, listAllExpenses, listReports, saveBatch } from './db'
 import { fileTogether, makeReportFor, NEW_REPORT, NEW_REPORT_PREFIX, newReportName, SLACK_DAYS } from './filing'
 import {
   captureErrorMessage,
@@ -202,6 +202,11 @@ export async function runBatch(
         if ((err as DOMException)?.name === 'QuotaExceededError') {
           updateItem(key, { status: 'waiting' })
           update({ running: false, problem: STORAGE_FULL })
+          return state
+        }
+        if (isPrivateWindowError(err)) {
+          updateItem(key, { status: 'waiting' })
+          update({ running: false, problem: PRIVATE_WINDOW_MESSAGE })
           return state
         }
         files.delete(key)
