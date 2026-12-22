@@ -96,7 +96,11 @@ export default function FirstRunNotice({ onOpenChange }: Props) {
 
   // Someone who accepted the terms before the app was renamed, and may wonder
   // whose app this is and where their receipts went.
-  const knewOldName = (readAcceptance()?.version ?? '9999') < '2026-12-21'
+  const accepted = readAcceptance()?.version ?? '9999'
+  const knewOldName = accepted < '2026-12-21'
+  // Someone who accepted the terms before the license forbade selling the app
+  // is told that this is why they are being asked again.
+  const knewOldLicense = accepted < '2026-12-22.2'
 
   const accept = () => {
     recordAcceptance()
@@ -113,13 +117,23 @@ export default function FirstRunNotice({ onOpenChange }: Props) {
         aria-labelledby="first-run-title"
       >
         <h2 id="first-run-title">
-          {knewOldName ? 'Receipts Express is now Fareleaf' : 'Before you start'}
+          {knewOldName
+            ? 'Receipts Express is now Fareleaf'
+            : knewOldLicense
+              ? 'The terms have changed'
+              : 'Before you start'}
         </h2>
         {knewOldName && (
           <p>
             Your reports and receipts are all still here. An icon already on your Home Screen may
             keep the old name and still works. Don't delete it to refresh it without a backup:
             deleting it can erase your receipts.
+          </p>
+        )}
+        {knewOldLicense && (
+          <p>
+            <strong>New in the terms:</strong> nobody may sell this app or a paid copy of it. Using
+            it stays free, at work too.
           </p>
         )}
         <p>

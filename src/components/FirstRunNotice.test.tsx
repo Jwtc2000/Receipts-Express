@@ -40,6 +40,25 @@ describe('FirstRunNotice', () => {
     expect(screen.getByText(/deleting it can erase your receipts/)).toBeInTheDocument()
   })
 
+  it.each([
+    ['2026-11-23.4', 'Receipts Express is now Fareleaf'],
+    ['2026-12-22', 'The terms have changed'],
+  ])('tells someone who accepted %s that the app may not be sold and stays free to use', (version, title) => {
+    localStorage.setItem(
+      'br.termsAccepted',
+      JSON.stringify({ version, acceptedAt: '2026-12-22T10:00:00.000Z' }),
+    )
+    render(<FirstRunNotice />)
+
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(title)
+    expect(screen.getByText(/nobody may sell this app.*stays free, at work too/)).toBeInTheDocument()
+  })
+
+  it('does not tell a new user that anything changed', () => {
+    render(<FirstRunNotice />)
+    expect(screen.queryByText(/nobody may sell this app/)).toBeNull()
+  })
+
   it('puts the assent notice and both policy links above the button', () => {
     render(<FirstRunNotice />)
 

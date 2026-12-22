@@ -17,7 +17,7 @@ merge to `main` that changes app behavior gets a version bump and a tag.
   Earlier versions stay under the Apache License 2.0 alone.
 - The app and its pages say "the code is public" instead of "open source".
 - The terms describe the new license, so the app asks you to agree to them
-  once more.
+  once more, and says what changed.
 
 ## [1.31.1] - 2026-12-22
 

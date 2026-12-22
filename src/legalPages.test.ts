@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -331,26 +332,65 @@ describe('legal pages', () => {
   })
 
   // The Commons Clause forbids selling the app, so it does not meet the usual
-  // definition of open source. The README says so once, and nothing claims it.
-  it.each([
-    'index.html',
-    'assets/link-preview.html',
-    'src/components/Welcome.tsx',
-    'src/components/ReportList.tsx',
-    'docs/privacy.html',
-    'docs/PILOT.md',
-    'docs/PILOT_DECK.md',
-    'docs/pilot-deck.html',
-  ])('%s does not call Fareleaf open source', (path) => {
-    expect(readRepo(path)).not.toMatch(/open[\s-]source/i)
+  // definition of open source. Nothing in the repository may claim it does.
+  // Lines that use the words for something else are listed here.
+  const OPEN_SOURCE_ALLOWED = [
+    { file: 'README.md', text: 'OSV (Open Source Vulnerabilities) database' },
+    { file: 'README.md', text: 'Fareleaf is not "open source" as that term is usually defined' },
+    { file: 'docs/terms.html', text: 'third-party open-source components' },
+    { file: 'THIRD_PARTY_NOTICES.md', text: 'are released under other open source licenses.' },
+    { file: 'CHANGELOG.md', text: '"the code is public" instead of "open source"' },
+  ]
+
+  it('nothing in the repository calls Fareleaf open source', () => {
+    const files = execFileSync('git', ['ls-files', '-z'], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)),
+      encoding: 'utf-8',
+    })
+      .split('\0')
+      .filter((f) => /\.(md|html|tsx?|m?js|json|css|svg|txt|ya?ml|jsonc)$/.test(f))
+      .filter((f) => f !== 'src/legalPages.test.ts' && f !== 'package-lock.json')
+    expect(files).toContain('src/components/Welcome.tsx')
+
+    const claims = files.flatMap((file) => {
+      let text = readRepo(file)
+      for (const allowed of OPEN_SOURCE_ALLOWED) {
+        if (allowed.file === file) text = text.replace(allowed.text, '')
+      }
+      return /open[\s-]+source/i.test(text) ? [file] : []
+    })
+    expect(claims).toEqual([])
   })
 
-  it('the license is the Commons Clause, then the whole Apache License', () => {
+  it('the license is the notice, the Commons Clause, then the whole Apache License', () => {
     const license = readRepo('LICENSE')
-    expect(license.startsWith('“Commons Clause” License Condition v1.0')).toBe(true)
-    expect(license).toContain('Software: Fareleaf')
+    expect(license).toMatch(
+      /^Fareleaf\nCopyright 2026 Jordan Campbell\n\nLicensed under the Apache License, Version 2\.0, subject to the “Commons Clause”/,
+    )
+    expect(license).toContain('does not grant to you, the right to Sell the Software.')
     expect(license).toContain('TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION')
     expect(license).toContain('END OF TERMS AND CONDITIONS')
+  })
+
+  // The appendix is a template. Filled in, it is a notice of the plain Apache
+  // License inside the file that says otherwise.
+  it('the Apache appendix is not filled in as a notice of its own', () => {
+    const license = readRepo('LICENSE')
+    const appendix = license.slice(license.indexOf('APPENDIX: How to apply'))
+    expect(appendix).toContain('Copyright [yyyy] [name of copyright owner]')
+    expect(appendix).not.toContain('Jordan Campbell')
+    expect(license.match(/Copyright \d{4}/g)).toEqual(['Copyright 2026'])
+  })
+
+  it('the license boundary is the version whose changelog entry announces it', () => {
+    const entry = readRepo('CHANGELOG.md')
+      .split(/^## \[/m)
+      .find((e) => e.includes('adds the Commons Clause'))
+    const version = entry?.slice(0, entry.indexOf(']'))
+    expect(version).toMatch(/^\d+\.\d+\.\d+$/)
+    expect(readRepo('LICENSE')).toContain(`Software: Fareleaf, version ${version} and later`)
+    expect(readRepo('README.md')).toContain(`Versions before ${version} were released`)
+    expect(readRepo('docs/terms.html')).toContain(`Versions before ${version} were released`)
   })
 
   it('the terms carry the disclaimer, license, and as-is wording', () => {
