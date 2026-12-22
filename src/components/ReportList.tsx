@@ -57,6 +57,8 @@ interface Props {
   onEditExpense: (reportId: string, expenseId: string) => void
   /** Open the camera for a receipt that files itself by date. */
   onScan?: () => void
+  /** Choose many photos or files, each filed by its date. */
+  onAddMany?: () => void
 }
 
 /** Newest trip first; a report with no dates at all by when it was made. */
@@ -88,7 +90,7 @@ function lastAllowance(summaries: ReportSummary[]): { amount: string; currency: 
   }
 }
 
-export default function ReportList({ onOpenReport, onEditExpense, onScan }: Props) {
+export default function ReportList({ onOpenReport, onEditExpense, onScan, onAddMany }: Props) {
   const [summaries, setSummaries] = useState<ReportSummary[] | null>(null)
   const [allExpenses, setAllExpenses] = useState<Expense[]>([])
   const [reportNames, setReportNames] = useState<Map<string, string>>(new Map())
@@ -615,7 +617,8 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
             </div>
             <h2>No reports yet</h2>
             <p className="muted">
-              Scan a receipt and it starts a report for you, or make one first if you're about to travel.
+              Scan a receipt and it starts a report for you. Already have photos of them? Tap Add many and choose
+              them all at once.
             </p>
           </div>
         ) : (
@@ -876,10 +879,16 @@ export default function ReportList({ onOpenReport, onEditExpense, onScan }: Prop
             // once and the receipt files itself into the report its date
             // falls in (filing.ts). It used to take a report first, then five
             // taps.
-            <button className="fab" onClick={() => onScan?.()}>
-              <Icon name="camera" size={20} />
-              Scan receipt
-            </button>
+            <div className="fab-pair">
+              <button className="fab" onClick={() => onScan?.()}>
+                <Icon name="camera" size={20} />
+                Scan receipt
+              </button>
+              <button className="fab second" onClick={() => onAddMany?.()}>
+                <Icon name="image" size={20} />
+                Add many
+              </button>
+            </div>
           ))}
       </main>
       {restorePlan && (

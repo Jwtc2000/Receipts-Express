@@ -123,6 +123,38 @@ describe('An address that names the wrong report', () => {
   })
 })
 
+describe('Adding many receipts', () => {
+  const pick = (files: File[]) => fireEvent.change(screen.getByTestId('many-input'), { target: { files } })
+  const photo = (name: string) => new File([name], name, { type: 'image/jpeg' })
+
+  it('opens one file in the editor, to be reviewed like any other scan', async () => {
+    await renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Add many' }))
+    pick([photo('a.jpg')])
+    expect(await screen.findByRole('heading', { name: 'New Expense' })).toBeInTheDocument()
+  })
+
+  it('shows the list for several, asks before Back stops it, and stays when told to', async () => {
+    vi.doMock('./ocr', () => ({ loadReader: () => new Promise(() => {}), extractReceipt: vi.fn(), receiptFromText: vi.fn() }))
+    await renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Add many' }))
+    pick([photo('a.jpg'), photo('b.jpg')])
+    expect(await screen.findByText('Reading receipt 1 of 2…')).toBeInTheDocument()
+
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await browserBack()
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/^Stop adding receipts/))
+    expect(screen.getByText('Reading receipt 1 of 2…')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(await screen.findByRole('button', { name: 'Try again (2 receipts)' })).toBeInTheDocument()
+    await browserBack()
+    expect(await screen.findByRole('button', { name: /scan receipt/i })).toBeInTheDocument()
+    expect(confirm).toHaveBeenCalledTimes(1)
+    vi.doUnmock('./ocr')
+  })
+})
+
 describe('Undo after a delete', () => {
   it('puts a deleted expense back on the report screen', async () => {
     await renderApp()

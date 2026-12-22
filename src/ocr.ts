@@ -7,6 +7,11 @@ export interface ExtractedReceipt {
   /** Time of day on the receipt, 24-hour "HH:MM". */
   time?: string
   total?: number
+  /**
+   * Set when `total` did not come from a line labelled as the total: it is
+   * the amount charged to a card, or only the likeliest amount on the page.
+   */
+  totalIsGuess?: true
   rawText: string
 }
 
@@ -22,6 +27,18 @@ const ASSET_BASE = `${import.meta.env.BASE_URL}${TESSERACT_DIR}`
 
 let workerPromise: Promise<Worker> | null = null
 let progressCallback: ((pct: number) => void) | null = null
+
+function guessMark(total: number | undefined, labelled: boolean): { totalIsGuess?: true } {
+  return total !== undefined && !labelled ? { totalIsGuess: true } : {}
+}
+
+/**
+ * Load the text reader ahead of a scan. Rejects when it can't be loaded: the
+ * first scan on a device needs a connection to fetch it.
+ */
+export async function loadReader(): Promise<void> {
+  await getWorker()
+}
 
 function getWorker(): Promise<Worker> {
   if (!workerPromise) {
@@ -176,6 +193,7 @@ export async function extractReceipt(
     const used: Reading[] = []
     const firsts: Reading[] = []
     let parsed: Omit<ExtractedReceipt, 'rawText'> = {}
+    let totalLabelled = false
     for (; pageIndex < pages.length; pageIndex++) {
       const { invertDarkBands } = await import('./ocrPrep')
       const input = await invertDarkBands(pages[pageIndex])
@@ -197,9 +215,10 @@ export async function extractReceipt(
         }
         if (found.total === undefined) labelled = firstLabelled
       }
+      totalLabelled = labelled
       if (labelled) break
     }
-    return { ...parsed, rawText: used.map((r) => r.text).join('\n') }
+    return { ...parsed, ...guessMark(parsed.total, totalLabelled), rawText: used.map((r) => r.text).join('\n') }
   } finally {
     // Only clear the callback this call installed. When two scans overlap,
     // the second has already replaced it, and clearing it here would leave
@@ -274,9 +293,9 @@ export function receiptFromText(text: string): ExtractedReceipt | null {
   // without a usable map produces.
   const broken = visible.match(/[\u0000-\u001f\u007f-\u009f\ue000-\uf8ff\ufffd]/g)?.length ?? 0
   if (broken > 0) return null
-  const parsed = parseReceiptText(text)
+  const { totalIsLabelled, ...parsed } = parseReceipt(text)
   if (parsed.total === undefined) return null
-  return { ...parsed, rawText: text }
+  return { ...parsed, ...guessMark(parsed.total, totalIsLabelled), rawText: text }
 }
 
 // An amount: either digits grouped in threes ("1,234.56", "1.234,56") or a
