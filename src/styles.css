@@ -1463,9 +1463,11 @@ body {
 /* One colour for every day. Each day used to get its own, and in winter the
    cycle ran green, red, amber, teal: a red Day 2 read as an error whatever its
    figures said. Colour is now kept for the one thing that is a warning, a day
-   over its meal allowance (.food-chip.over). Exported PDFs keep their own
+   over its meal allowance (.food-left.over). Exported PDFs keep their own
    per-day colours (colors.ts dayColor). */
 .day-divider {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1501,22 +1503,36 @@ body {
   font-size: 0.82rem;
 }
 
-.food-chip {
+/* What is left of the day's meal allowance: plain text in the header's own
+   colour. Only a day over its allowance gets a bubble. */
+.food-left {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--teal-dark);
-  font-size: 0.76rem;
+  gap: 4px;
+  margin-left: auto;
+  font-size: 0.8rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 /* #991b1b on #fee2e2: 6.8:1. */
-.food-chip.over {
+.food-left.over {
+  margin-block: -1px;
+  padding: 1px 8px;
+  border-radius: 999px;
   background: #fee2e2;
   color: #991b1b;
+}
+
+/* How much of the allowance is used, along the header's bottom edge. The
+   header clips it to its rounded corners. */
+.food-used {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: currentColor;
+  opacity: 0.6;
 }
 
 .timeline-item {

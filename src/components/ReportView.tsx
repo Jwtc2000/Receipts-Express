@@ -21,7 +21,7 @@ import { getReport, saveReport, listExpenses, deleteReport, getImage, snapshotRe
 import { exportReportPdf } from '../pdf'
 import { exportReportCsv } from '../csv'
 import { expenseMatches } from '../search'
-import { formatFoodBalance, formatPersonalTotal, reportFoodBalance } from '../mealAllowance'
+import { foodUsedShare, formatFoodBalance, formatFoodShort, formatPersonalTotal, reportFoodBalance } from '../mealAllowance'
 import { getProfile, type Profile } from '../profile'
 import { MAX_STRING_LENGTH } from '../backup'
 import { expenseIssues, ISSUE_LABEL, reportIssueLines } from '../readiness'
@@ -770,10 +770,19 @@ export default function ReportView({ reportId, onBack, onAddExpense, onEditExpen
                         <span className="day-divider-date">{formatDate(expense.date)}</span>
                       </div>
                       {foodBalance && (
-                        <span className={`food-chip${foodBalance.over ? ' over' : ''}`}>
-                          {foodBalance.over && <Icon name="warning" size={12} />}
-                          {formatFoodBalance(foodBalance)}
-                        </span>
+                        <>
+                          <span className={`food-left${foodBalance.over ? ' over' : ''}`} title={formatFoodBalance(foodBalance)}>
+                            <Icon name={foodBalance.over ? 'warning' : 'meal'} size={13} />
+                            <span aria-hidden="true">{formatFoodShort(foodBalance)}</span>
+                            <span className="sr-only">{formatFoodBalance(foodBalance)}</span>
+                          </span>
+                          {/* Along the bottom edge of the header: how much of the allowance is gone. */}
+                          <span
+                            className="food-used"
+                            aria-hidden="true"
+                            style={{ width: `${foodUsedShare(foodBalance) * 100}%` }}
+                          />
+                        </>
                       )}
                     </li>
                   )}

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   businessAmount,
   foodBalanceForDate,
+  foodUsedShare,
   formatFoodBalance,
+  formatFoodShort,
   personalTotalsByCurrency,
   formatPersonalTotal,
 } from './mealAllowance'
@@ -187,5 +189,26 @@ describe('an allowance with a currency', () => {
 
   it('shows the whole allowance, in its currency, on a day with no meals', () => {
     expect(text([], 'EUR')).toBe('Food €0.00 used · €60.00 left')
+  })
+})
+
+describe('the short form for a day header', () => {
+  const day = (expenses: Expense[], currency?: string) => foodBalanceForDate(expenses, '2026-07-18', 50, currency)
+
+  it('says what is left, or how far over', () => {
+    expect(formatFoodShort(day([makeExpense({ amount: 20 })]))).toBe('$30.00 left')
+    expect(formatFoodShort(day([makeExpense({ amount: 60 })]))).toBe('$10.00 over')
+  })
+
+  it('says why there is no figure', () => {
+    const cad = makeExpense({ id: 'b', currency: 'CAD' })
+    expect(formatFoodShort(day([makeExpense(), cad]))).toBe('Mixed currencies')
+    expect(formatFoodShort(day([cad], 'USD'))).toBe('No CAD rate')
+  })
+
+  it('fills the bar with the share used, and no further than full', () => {
+    expect(foodUsedShare(day([makeExpense({ amount: 20 })]))).toBe(0.4)
+    expect(foodUsedShare(day([makeExpense({ amount: 60 })]))).toBe(1)
+    expect(foodUsedShare(day([]))).toBe(0)
   })
 })

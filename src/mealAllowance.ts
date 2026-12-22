@@ -96,6 +96,18 @@ export function formatFoodBalance(balance: FoodBalance): string {
   return balance.over ? `Food ${used} used · ${rest} over` : `Food ${used} used · ${rest} left`
 }
 
+/** The same in as few words as say it, for a day's header in the app: "$5.00 left", "$10.00 over". */
+export function formatFoodShort(balance: FoodBalance): string {
+  if (balance.mixed) return 'Mixed currencies'
+  if (balance.missingRates.length > 0) return `No ${balance.missingRates.join(', ')} rate`
+  return `${formatMoney(Math.abs(balance.remaining), balance.currency)} ${balance.over ? 'over' : 'left'}`
+}
+
+/** How much of the day's allowance is used, from 0 to 1. 0 when there is no figure. */
+export function foodUsedShare(balance: FoodBalance): number {
+  return balance.allowance > 0 ? Math.min(1, Math.max(0, balance.used / balance.allowance)) : 0
+}
+
 /** Per-currency totals of the personal (non-reimbursable) portion the
  * employee owes back to the company, across every expense in a report. */
 export function personalTotalsByCurrency(expenses: Expense[]): Map<string, number> {

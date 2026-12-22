@@ -24,6 +24,9 @@ merge to `main` that changes app behavior gets a version bump and a tag.
   the employee", and the "Pay back" column is now "Personal".
 - The PDF is US Letter where that is the usual paper size, and A4 elsewhere.
 - The meal allowance is no longer repeated on each receipt page.
+- In the app, a day's header shows only what is left of the meal allowance, on
+  the same line as the date, with a thin bar along its bottom edge for how much
+  is used. A day over its allowance is still marked in red.
 
 ### Added
 - A currency for the daily meal allowance. Meals in another currency are
