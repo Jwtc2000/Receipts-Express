@@ -1038,6 +1038,211 @@ body {
   color: var(--orange-text);
 }
 
+/* ---- Welcome page (Welcome.tsx) ---- */
+
+.welcome {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.welcome main {
+  flex: 1;
+}
+
+/* The green stops partway down the sample report, which lies across the edge. */
+.welcome-hero {
+  padding: calc(env(safe-area-inset-top, 0px) + 20px) max(20px, env(safe-area-inset-right, 0px)) 0
+    max(20px, env(safe-area-inset-left, 0px));
+  background: linear-gradient(var(--green-dark, #14532d) 0 0) no-repeat 0 0 / 100% calc(100% - 150px);
+  color: #fff;
+}
+
+.welcome-inner {
+  max-width: 1040px;
+  margin: 0 auto;
+  display: grid;
+  gap: 32px;
+}
+
+.welcome-pitch h1 {
+  margin: 28px 0 12px;
+  max-width: 13em;
+  font-size: clamp(1.9rem, 1.3rem + 2.6vw, 3.1rem);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+/* Each sentence starts its own line. */
+.welcome-pitch h1 span {
+  display: block;
+}
+
+.welcome-pitch p {
+  font-size: 1.05rem;
+  line-height: 1.5;
+}
+
+.welcome-start {
+  margin: 22px 0 10px;
+  min-width: 160px;
+  min-height: 50px;
+  font-size: 1.05rem;
+  background: #fff;
+  color: var(--green-dark, #14532d);
+}
+
+.welcome-start:focus-visible {
+  outline-color: #fff;
+}
+
+.welcome-pitch .welcome-fine {
+  font-size: 0.9rem;
+}
+
+/* Two round corners and two sharp ones: the outline of the leaf in the logo. */
+.welcome-sample {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 20px 20px 16px;
+  background: var(--card);
+  color: var(--text);
+  border-radius: 36px 4px 36px 4px;
+  box-shadow: var(--shadow-float);
+}
+
+.welcome-sample figcaption {
+  margin-bottom: 8px;
+  text-align: right;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.welcome-sample-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--green, #166534);
+}
+
+.welcome-sample-head h2 {
+  font-size: 1.1rem;
+  letter-spacing: -0.01em;
+}
+
+.welcome-sample-head p {
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.welcome-sample-head strong {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.welcome-sample h3 {
+  margin: 14px 0 4px;
+  font-size: 0.9rem;
+  color: var(--green-dark, #14532d);
+}
+
+.welcome-sample h3 span {
+  margin-left: 4px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.welcome-sample ul {
+  list-style: none;
+}
+
+.welcome-sample li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 0.94rem;
+}
+
+.welcome-amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.welcome-food {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.welcome-steps {
+  list-style: none;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 40px 20px;
+  display: grid;
+  gap: 24px;
+}
+
+.welcome-steps h2 {
+  margin-bottom: 4px;
+  font-size: 1.05rem;
+}
+
+.welcome-steps p {
+  max-width: 34em;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.welcome-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 20px;
+  padding: 12px 20px calc(env(safe-area-inset-bottom, 0px) + 20px);
+  border-top: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+
+.welcome-footer a {
+  padding: 8px 0;
+  color: var(--green-dark, #14532d);
+}
+
+@media (min-width: 820px) {
+  .welcome-hero {
+    padding-top: 40px;
+    background-size: 100% calc(100% - 70px);
+  }
+
+  .welcome-inner {
+    grid-template-columns: 1.1fr 1fr;
+    gap: 56px;
+  }
+
+  .welcome-pitch {
+    padding: 8px 0 110px;
+  }
+
+  .welcome-sample {
+    align-self: end;
+    margin-right: 0;
+  }
+
+  .welcome-steps {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 40px;
+    padding-block: 48px;
+  }
+}
+
 /* ---- First-run terms acknowledgment ---- */
 
 .first-run-backdrop {

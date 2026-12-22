@@ -21,7 +21,8 @@ Install `playwright-core` in a scratch dir and launch the pre-installed
 Chromium at `/opt/pw-browsers/chromium-1194/chrome-linux/chrome` with
 `--no-sandbox`. A 420x850 viewport approximates a phone.
 
-Accept the terms first: `button:has-text("I Agree")`.
+A new browser profile opens on the welcome page (since 1.29.0): press
+`.welcome-start`, then accept the terms with `button:has-text("I Agree")`.
 
 Flows worth driving:
 - Create report: `.btn:has-text("New report")` → `.new-report-form input`

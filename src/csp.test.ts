@@ -261,7 +261,7 @@ describe('production build', () => {
 
     for (const url of urls) {
       expect(url, `${url} must not be precached`).not.toMatch(
-        /\.woff2$|^tesseract\/|^pdfjs\/|^docs\/|html2canvas|purify|index\.es-/i,
+        /\.woff2$|^tesseract\/|^pdfjs\/|^docs\/|link-preview|html2canvas|purify|index\.es-/i,
       )
     }
 
