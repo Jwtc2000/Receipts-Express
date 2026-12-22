@@ -297,7 +297,9 @@ export default defineConfig({
         // tests, nobody notices. `src/csp.test.ts` now asserts the generated
         // manifest, which is the real guard; these patterns only have to be
         // wide enough not to depend on a bundler's naming whims.
+        // link-preview.png is only ever read by services that preview links.
         globIgnores: [
+          'link-preview.png',
           'tesseract/**',
           'pdfjs/**',
           'docs/**',

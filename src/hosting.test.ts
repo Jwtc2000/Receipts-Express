@@ -31,6 +31,10 @@ describe('builds for the two addresses', () => {
     expect(manifest.start_url).toBe('/')
     expect(readFileSync(join(outDir, '_redirects'), 'utf-8')).toBe('/ /index.html 200\n')
     expect(readFileSync(join(outDir, '_headers'), 'utf-8')).toContain("frame-ancestors 'none'")
+    // A shared link shows a picture only if the address in the page is a real file.
+    const page = readFileSync(join(outDir, 'index.html'), 'utf-8')
+    const image = /property="og:image" content="https:\/\/fareleaf\.com\/([^"]+)"/.exec(page)?.[1]
+    expect(image && existsSync(join(outDir, image))).toBe(true)
   }, 30_000)
 
   it('GitHub Pages: the original id, and no Cloudflare files', async () => {

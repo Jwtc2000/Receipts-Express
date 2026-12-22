@@ -8,6 +8,15 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.30.0] - 2026-12-22
+
+### Added
+- Someone opening Fareleaf for the first time sees a welcome page with a sample
+  report and a "Try it" button, then the terms. Anyone who has used the app
+  before goes straight to their reports, as now.
+- A link to fareleaf.com shared in a message or a post shows a description and
+  a picture.
+
 ## [1.29.0] - 2026-12-22
 
 ### Added
