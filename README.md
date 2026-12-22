@@ -125,6 +125,19 @@ Neither engine is part of the install-time precache. Both are excluded by `globI
 
 ---
 
+## Forks and the Fareleaf Name
+
+You are welcome to fork this project, change it, and share your version under the [Apache License 2.0](./LICENSE). The license covers the code. It does not include the Fareleaf™ name, or the use of the logo or app icon to identify your version (see section 6 of the license).
+
+If you publish a fork, please:
+
+* **Give it its own name, logo, and icon**, so nobody mistakes your version for this one. That includes the former name, Receipts Express.
+* **Don't suggest that this project made or endorses it.**
+
+You can still say truthfully where it came from, for example "based on Fareleaf", and you should keep the copyright and license notices the license asks for. This section adds no conditions to the license. The [Terms of Use](./docs/terms.html), section 18, say the same.
+
+---
+
 ## Getting Started
 
 If you are a developer looking to run this project locally, execute the following commands in your command-line interface (terminal):

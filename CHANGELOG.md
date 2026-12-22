@@ -8,6 +8,13 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.31.1] - 2026-12-22
+
+### Changed
+- The Fareleaf logo at the top of the app carries a ™ sign.
+- The README and contributing guide ask anyone who publishes a fork to give it
+  its own name, logo and icon, because the license does not include them.
+
 ## [1.31.0] - 2026-12-22
 
 ### Changed
