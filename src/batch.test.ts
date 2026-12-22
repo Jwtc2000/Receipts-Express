@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetFakeIndexedDB } from './test/idb-reset'
 import type { Expense, Report } from './types'
 import type { ExtractedReceipt } from './ocr'
+import { currencyUsedIn } from './capture'
 
 // Each fake file's content says what the scan of it finds, as JSON, and its
 // stored picture is those same bytes. "broken" can't be opened, "unreadable"
@@ -204,6 +205,19 @@ describe('runBatch', () => {
 })
 
 describe('the currency of a batch', () => {
+  it('does not put a receipt with a "$" on it in the pounds of the one before', async () => {
+    const { expenses } = await add([
+      photo({ merchant: 'Tea', total: 9, date: '2026-12-01', currency: 'GBP' }, 'a.jpg'),
+      photo({ merchant: 'Bagels', total: 8, date: '2026-12-02', dollarSign: true }, 'b.jpg'),
+    ])
+    expect(Object.fromEntries(expenses.map((e) => [e.merchant, e.currency]))).toEqual({ Tea: 'GBP', Bagels: 'USD' })
+    // Pesos also have the "$", so on a trip to Mexico it stays theirs.
+    const trip = [expense('a', { currency: 'mxn', createdAt: 1 }), expense('b', { currency: 'EUR', createdAt: 2 })]
+    expect(currencyUsedIn(trip, 'r', true)).toBe('MXN')
+    expect(currencyUsedIn(trip, 'r')).toBe('EUR')
+    expect(currencyUsedIn([], 'r', true)).toBe('USD')
+  })
+
   it("takes each receipt's own, and the report's last one when it doesn't say", async () => {
     const { expenses } = await add([
       photo({ merchant: 'Café', total: 9, date: '2026-12-01', currency: 'EUR' }, 'a.jpg'),
@@ -266,6 +280,14 @@ describe('what to check', () => {
     expect(itemDoubts({ ...item, noCurrency: true }, e, undefined, [e])[0]).toBe('Check the currency')
     expect(itemDoubts(item, { ...e, date: '2025-03-11' }, undefined, [e])).toEqual([])
     expect(itemDoubts({ ...item, isForeign: undefined }, { ...e, currency: 'USD' }, undefined, [e])).toEqual([])
+  })
+
+  it('asks about a currency that came from the other receipts, unless it is dollars', () => {
+    const e = expense('a', { currency: 'GBP' })
+    const item = { key: 0, fileName: '', status: 'added' as const, expenseId: 'a', noCurrency: true }
+    expect(itemDoubts(item, e, undefined, [e])).toEqual(['Check the currency'])
+    expect(itemDoubts({ ...item, noCurrency: false }, e, undefined, [e])).toEqual([])
+    expect(itemDoubts(item, { ...e, currency: 'USD' }, undefined, [e])).toEqual([])
   })
 
   it('drops the questions once the expense was opened, but not what is missing', () => {
