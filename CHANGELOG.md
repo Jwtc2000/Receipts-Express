@@ -8,6 +8,13 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.39.0] - 2026-12-23
+
+### Changed
+- **Back closes what is open first.** With a menu, the export choices or a
+  full-size receipt open, Back closes that and stays on the screen. It used to
+  leave the screen, and on the home screen it left the app.
+
 ## [1.38.0] - 2026-12-23
 
 ### Added
