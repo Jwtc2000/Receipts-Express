@@ -77,6 +77,17 @@ beforeEach(async () => {
 })
 
 describe('runBatch', () => {
+  it('guesses what a receipt from a new merchant is for, and otherwise uses the last choice there', async () => {
+    await db.saveExpense(expense('old', { merchant: 'Corner Grill', category: 'Entertainment' }))
+    const { expenses } = await add([
+      photo({ merchant: 'Harbor Hotel', total: 200, rawText: '' }, 'a.jpg'),
+      photo({ merchant: 'Corner Grill', total: 20, rawText: '' }, 'b.jpg'),
+      photo({ merchant: 'Acme', total: 5, rawText: 'Thank you' }, 'c.jpg'),
+    ])
+    const of = (merchant: string) => expenses.find((e) => e.merchant === merchant && e.id !== 'old')?.category
+    expect([of('Harbor Hotel'), of('Corner Grill'), of('Acme')]).toEqual(['Lodging', 'Entertainment', 'Other'])
+  })
+
   it('puts a week of photos, picked in any order with nothing started, into one report by day', async () => {
     const days = ['14', '20', '17', '15', '19', '16', '18']
     const { state, held, reports, expenses } = await add(

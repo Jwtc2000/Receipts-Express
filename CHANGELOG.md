@@ -8,6 +8,19 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.41.0] - 2026-12-23
+
+### Added
+- **A receipt from a new place gets a category.** The app looks at the merchant's
+  name and the words on the receipt, on the device, and picks Meals, Travel,
+  Lodging, Transport, Supplies or Entertainment when it is clear. Before, every
+  new place was "Other", so its meals did not count towards the daily allowance.
+  A receipt that isn't clear stays "Other", a category you used before at the
+  same place still comes first, and saved expenses don't change.
+
+### Changed
+- The privacy policy says the receipt's text is also used to suggest a category.
+
 ## [1.40.0] - 2026-12-23
 
 ### Added

@@ -21,6 +21,7 @@ import { useModal } from '../hooks/useModal'
 import { isPdfFile } from '../pdfDetect'
 import { captureErrorMessage, categoryUsedAt, currencyUsedIn, openReceiptFile, readDetails, type CapturedFile } from '../capture'
 import { isReaderLoaded, type ExtractedReceipt } from '../ocr'
+import { guessCategory } from '../categoryGuess'
 import { asksAboutDate } from '../receiptLocale'
 import { setHasUnsavedWork, isDiscardConfirmed, noteEdit } from '../unsavedWork'
 import { rotateImage } from '../image'
@@ -561,7 +562,10 @@ export default function ExpenseEditor({
         !!extracted.merchant &&
         (currentTitle === '' || currentTitle === autoTitleRef.current)
       const category =
-        extracted.merchant && !typed.has('category') && !expenseId ? rememberedCategory(extracted.merchant) : null
+        typed.has('category') || expenseId
+          ? null
+          : ((extracted.merchant && rememberedCategory(extracted.merchant)) ||
+            guessCategory(extracted.merchant ?? '', extracted.rawText))
       setDraft((d) => {
         const filled: Partial<Draft> = {}
         if (extracted.merchant && mayFill('merchant', d.merchant)) filled.merchant = extracted.merchant
