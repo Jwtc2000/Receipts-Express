@@ -24,6 +24,7 @@ import {
   listExpenses,
   recoverHiddenExpenses,
   saveReport,
+  getReport,
 } from '../db'
 import { makeRecoveredReport } from '../filing'
 import { salvageBackup } from '../salvage'
@@ -43,6 +44,7 @@ import {
 } from '../backup'
 import { addProject, getProfile, removeProject, saveProfile, type Profile } from '../profile'
 import { expenseMatches } from '../search'
+import { dropDraft, listDrafts, type KeptDraft } from '../draftStore'
 import { shouldInstallFirst } from '../welcome'
 import { useModal } from '../hooks/useModal'
 import { usePresence, DRAWER_EXIT_MS } from '../hooks/usePresence'
@@ -72,6 +74,8 @@ interface Props {
   onScan?: () => void
   /** Choose many photos or files, each filed by its date. */
   onAddMany?: () => void
+  /** Open the editor on a receipt that wasn't saved. */
+  onContinueDraft?: (id: string, reportId?: string) => void
 }
 
 /** Newest trip first; a report with no dates at all by when it was made. */
@@ -118,10 +122,24 @@ export function recoveredNote(moved: Expense[], photoLost: Expense[], reportName
   }
 }
 
-export default function ReportList({ dataVersion, onOpenReport, onEditExpense, onScan, onAddMany }: Props) {
+export default function ReportList({ dataVersion, onOpenReport, onEditExpense, onScan, onAddMany, onContinueDraft }: Props) {
   const [summaries, setSummaries] = useState<ReportSummary[] | null>(null)
   const [allExpenses, setAllExpenses] = useState<Expense[]>([])
   const [reportNames, setReportNames] = useState<Map<string, string>>(new Map())
+  // A new receipt that wasn't saved before the app closed (see draftStore.ts).
+  const [unsaved, setUnsaved] = useState<KeptDraft | null>(null)
+  const findUnsaved = async () => setUnsaved((await listDrafts())[0] ?? null)
+  useEffect(() => void findUnsaved(), [])
+  const continueUnsaved = async (draft: KeptDraft) => {
+    // Its report may have been deleted since; then it is filed by its date.
+    const report = draft.reportId ? await getReport(draft.reportId) : undefined
+    onContinueDraft?.(draft.id, report?.id)
+  }
+  const discardUnsaved = async (draft: KeptDraft) => {
+    if (!window.confirm('Discard this receipt? Its details and photo will be lost.')) return
+    await dropDraft(draft.id)
+    await findUnsaved()
+  }
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
   // Blank by default: a report made after the trip would otherwise start as
@@ -649,6 +667,30 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
 
       <main className="content">
         {!query && <SeasonGreeting />}
+        {!query && unsaved && (
+          <section className="backup-card unsaved-card">
+            <div className="backup-info">
+              <h3>Unsaved receipt</h3>
+              <p className="muted">
+                {[
+                  unsaved.fields.merchant || unsaved.fields.title,
+                  unsaved.fields.amount && `${unsaved.fields.amount} ${unsaved.fields.currency}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || 'A receipt'}{' '}
+                was still open when the app closed.
+              </p>
+            </div>
+            <div className="backup-actions">
+              <button className="btn primary small" onClick={() => void continueUnsaved(unsaved)}>
+                Continue
+              </button>
+              <button className="btn ghost small" onClick={() => void discardUnsaved(unsaved)}>
+                Discard
+              </button>
+            </div>
+          </section>
+        )}
         {query ? (
           searchResults.length === 0 ? (
             <div className="empty-state">

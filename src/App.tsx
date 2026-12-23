@@ -64,6 +64,11 @@ export default function App() {
   // A receipt picked from the camera before its editor was showing, and the
   // editor it is for.
   const [pending, setPending] = useState<{ file: File; forKey: number } | null>(null)
+  // The editor that brings back a receipt not saved yet: the one the app was
+  // reloaded on, or one opened from the home screen's reminder.
+  const [resume, setResume] = useState<{ forKey: number; id?: string } | null>(() =>
+    view.name === 'expense' && !view.expenseId ? { forKey: 0 } : null,
+  )
   const scanInput = useRef<HTMLInputElement>(null)
   const scanForKey = useRef(0)
   // Many receipts picked together, and the report they were picked for, if any.
@@ -456,6 +461,11 @@ export default function App() {
             freshEditor()
             go({ name: 'expense', reportId, expenseId })
           }}
+          onContinueDraft={(id, reportId) => {
+            freshEditor()
+            setResume({ forKey: editorKey + 1, id })
+            go({ name: 'expense', reportId })
+          }}
           onScan={startScanFromHome}
           onAddMany={() => openMany()}
         />
@@ -503,6 +513,7 @@ export default function App() {
           reportId={view.reportId}
           expenseId={view.expenseId}
           initialFile={pending && pending.forKey === editorKey ? pending.file : null}
+          resume={resume?.forKey === editorKey ? resume : undefined}
           onInitialFileTaken={() => setPending(null)}
           onDone={(savedTo) => {
             if (savedTo && nextIsWaiting) {

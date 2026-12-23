@@ -1390,6 +1390,10 @@ body {
   color: var(--accent-text);
 }
 
+.backup-card.unsaved-card {
+  margin: 0 0 18px;
+}
+
 .backup-card h3 {
   font-size: 0.95rem;
   margin-bottom: 2px;

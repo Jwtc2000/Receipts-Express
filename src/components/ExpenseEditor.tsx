@@ -23,7 +23,8 @@ import { captureErrorMessage, categoryUsedAt, currencyUsedIn, openReceiptFile, r
 import { isReaderLoaded, type ExtractedReceipt } from '../ocr'
 import { guessCategory } from '../categoryGuess'
 import { asksAboutDate } from '../receiptLocale'
-import { setHasUnsavedWork, isDiscardConfirmed, noteEdit } from '../unsavedWork'
+import { draftPages, dropDraft, holdDraft, keepDraft, listDrafts } from '../draftStore'
+import { setHasUnsavedWork, confirmDiscard, isDiscardConfirmed, noteEdit } from '../unsavedWork'
 import { rotateImage } from '../image'
 import Icon from './icons'
 import { HeaderPlanes } from './decorative'
@@ -43,6 +44,8 @@ interface Props {
   expenseId?: string
   /** A receipt picked before this editor opened (the home screen's Scan button). */
   initialFile?: File | null
+  /** Bring back a receipt that wasn't saved: this one, or without an id the last one open at this address. */
+  resume?: { id?: string }
   onInitialFileTaken?: () => void
   onDone: (savedTo?: SavedTo) => void
   /** "Save and scan next" was pressed and the fields check out: open the camera now. */
@@ -102,6 +105,7 @@ export default function ExpenseEditor({
   reportId: givenReportId,
   expenseId,
   initialFile,
+  resume,
   onInitialFileTaken,
   onDone,
   onScanNext,
@@ -304,6 +308,110 @@ export default function ExpenseEditor({
       allExpensesRef.current.filter((e) => e.id !== expenseId),
       merchant,
     )
+
+  // ---- Keeping a new receipt that isn't saved yet (see draftStore.ts) ----
+  const draftIdRef = useRef(resume?.id ?? newId())
+  const keptRef = useRef(false)
+  const [broughtBack, setBroughtBack] = useState(false)
+
+  const keep = (pages?: Blob[]) => {
+    const { current: picked } = reportChoiceRef
+    keptRef.current = true
+    void keepDraft(
+      draftIdRef.current,
+      {
+        ...(givenReportId ? { reportId: givenReportId } : {}),
+        ...(reportTouchedRef.current && picked ? { pickedReport: picked } : {}),
+        fields: { ...draftRef.current },
+        typed: [...typedRef.current],
+        scanned: { ...scannedRef.current } as Record<string, string>,
+        autoTitle: autoTitleRef.current,
+      },
+      pages,
+    )
+  }
+  const keepRef = useRef(keep)
+  keepRef.current = keep
+  const keeping = dirty && !expenseId && !saving
+
+  // The photos when they change, and the fields a moment after the last change
+  // or as the app is put away, which on a phone can be the last thing it does.
+  useEffect(() => {
+    if (keeping) keepRef.current(imageBlob ? [imageBlob, ...extraImageBlobs] : [])
+  }, [keeping, imageBlob, extraImageBlobs])
+  useEffect(() => {
+    if (!keeping) return
+    const timer = setTimeout(() => keepRef.current(), 400)
+    // Not when going to another page, which hides this one just after
+    // "pagehide": Safari's engine then freezes the write half done, and it
+    // blocks the app from reading the draft when it is opened again.
+    let leaving = false
+    const onLeaving = () => (leaving = true)
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden' && !leaving) keepRef.current()
+    }
+    window.addEventListener('pagehide', onLeaving)
+    document.addEventListener('visibilitychange', onHidden)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('pagehide', onLeaving)
+      document.removeEventListener('visibilitychange', onHidden)
+    }
+  }, [keeping, draft, reportChoice])
+  useEffect(() => {
+    if (keeping) return holdDraft(draftIdRef.current)
+  }, [keeping])
+  // Let go once the person agreed to lose it (or it was saved: see save). Not
+  // when the editor goes for any other reason, such as an error on the screen.
+  useEffect(
+    () => () => {
+      if (keptRef.current && isDiscardConfirmed()) void dropDraft(draftIdRef.current)
+    },
+    [],
+  )
+
+  // Bring one back: the one asked for on the home screen or, after a reload
+  // here, the last one that was open at this address.
+  useEffect(() => {
+    if (!resume || expenseId || initialFile) return
+    let cancelled = false
+    void (async () => {
+      const kept = (await listDrafts()).find((d) => (resume.id ? d.id === resume.id : d.reportId === givenReportId))
+      if (!kept) return
+      const pages = await draftPages(kept.id)
+      const picked = kept.pickedReport
+      const pickedStillThere = picked === NEW_REPORT || (picked && (await getReport(picked)))
+      // Someone quick has already started another.
+      if (cancelled || typedRef.current.size > 0 || pickGenRef.current > 0) return
+      draftIdRef.current = kept.id
+      const fields = { ...emptyDraft, ...kept.fields }
+      typedRef.current = new Set(kept.typed as (keyof Draft)[])
+      scannedRef.current = kept.scanned
+      autoTitleRef.current = kept.autoTitle
+      scannedCurrencyRef.current = fields.currency
+      if (pickedStillThere) {
+        reportTouchedRef.current = true
+        setReportChoice(picked!)
+      }
+      setDraft(fields)
+      setDirty(true)
+      noteEdit()
+      setBroughtBack(true)
+      if (pages.length === 0) return
+      const [first, ...rest] = pages
+      setImageBlob(first)
+      setImageChanged(true)
+      setImageUrl(URL.createObjectURL(first))
+      setExtraImageBlobs(rest)
+      setExtraImageUrls(rest.map((b) => URL.createObjectURL(b)))
+      // Closed before the scan had finished, or it found no amount.
+      if (!fields.amount) await scanDetails({ pages, fromText: null })
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // A receipt picked before the editor opened: the home screen's Scan button,
   // or "Save and scan next".
@@ -626,6 +734,7 @@ export default function ExpenseEditor({
     if ((dirty || picking) && !window.confirm('Discard this expense? Your typed details and photo will be lost.')) {
       return
     }
+    confirmDiscard()
     onDone()
   }
 
@@ -867,6 +976,8 @@ export default function ExpenseEditor({
         ...(chargedUsd !== undefined ? { chargedUsd } : {}),
       }
       await saveExpenseWithImage(expense, newImages, staleImageIds, made)
+      if (keptRef.current) void dropDraft(draftIdRef.current)
+      keptRef.current = false
       setDirty(false)
       setHasUnsavedWork(false)
       if (next === 'scan-next') onSavedScanNext?.(target)
@@ -987,6 +1098,12 @@ export default function ExpenseEditor({
             void onImagePicked(file)
           }}
         />
+
+        {broughtBack && (
+          <div className="scan-banner success" role="status">
+            Here's the receipt you hadn't saved yet
+          </div>
+        )}
 
         <div className="editor-layout">
           <div className="editor-receipt">

@@ -297,8 +297,8 @@
         transmitted anywhere.
       </p>
       <p class="muted">
-        The app creates three IndexedDB databases and six local storage values, and every one
-        of them is described below. Only the first database holds anything of yours; the other
+        The app creates four IndexedDB databases and six local storage values, and every one
+        of them is described below. Only the first two databases hold anything of yours; the other
         two hold the app's own cache bookkeeping and the text recognition model.
       </p>
 
@@ -327,6 +327,12 @@
           </tbody>
         </table>
       </div>
+      <p>
+        A second database, <code>fareleaf-unsaved</code>, holds a new receipt while you are
+        entering it: its photo and the details so far. If the app closes or reloads before you
+        save, the app offers it back. It is deleted when you save the receipt or
+        discard it, and it is never part of a report, an export, or a backup file.
+      </p>
 
       <h3>Browser local storage</h3>
       <p>Six small values, and nothing else:</p>

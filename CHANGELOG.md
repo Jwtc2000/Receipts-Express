@@ -8,6 +8,18 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.42.0] - 2026-12-23
+
+### Added
+- **A receipt you haven't saved yet survives the app closing.** Its photo and
+  details are kept on the device while you enter them. After a reload they come
+  back by themselves, and after the app was closed the home screen offers
+  Continue or Discard. The copy is deleted once the receipt is saved or
+  discarded, and is never in a report, an export or a backup.
+
+### Changed
+- The privacy policy describes where that copy is kept.
+
 ## [1.41.0] - 2026-12-23
 
 ### Added
