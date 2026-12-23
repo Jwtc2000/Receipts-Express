@@ -447,3 +447,47 @@ describe('Leaving a screen part-way through something', () => {
     }
   })
 })
+
+describe('A new receipt that was not saved', () => {
+  const fill = async () => {
+    fireEvent.change(await screen.findByLabelText('Amount'), { target: { value: '12.50' } })
+    fireEvent.change(screen.getByLabelText('Merchant'), { target: { value: 'Sample Cafe' } })
+    const { listDrafts } = await import('./draftStore')
+    await waitFor(async () => expect((await listDrafts())[0]?.fields.merchant).toBe('Sample Cafe'))
+  }
+
+  it('is offered on the home screen after the app closed, and comes back whole', async () => {
+    window.history.replaceState(null, '', '/#/new')
+    const db = await renderApp()
+    await fill()
+    // Closed by the phone: no Back, no question.
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    const { default: App } = await import('./App')
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }))
+    await screen.findByText(/hadn't saved/)
+    expect(screen.getByLabelText('Amount')).toHaveValue(12.5)
+    fireEvent.click(screen.getByRole('button', { name: /^save expense$/i }))
+    await screen.findByText(/^Added to/)
+    expect((await db.listAllExpenses()).filter((e) => e.merchant === 'Sample Cafe')).toHaveLength(1)
+    const { listDrafts } = await import('./draftStore')
+    expect(await listDrafts()).toEqual([])
+  })
+
+  it('comes back by itself after a reload, and is let go when discarded', async () => {
+    window.history.replaceState(null, '', '/#/new')
+    await renderApp()
+    await fill()
+    cleanup()
+    const { default: App } = await import('./App')
+    render(<App />)
+    await screen.findByText(/hadn't saved/)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('button', { name: /scan receipt/i })
+    const { listDrafts } = await import('./draftStore')
+    await waitFor(async () => expect(await listDrafts()).toEqual([]))
+    expect(screen.queryByText('Unsaved receipt')).toBeNull()
+  })
+})
