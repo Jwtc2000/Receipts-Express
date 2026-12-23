@@ -8,6 +8,17 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.43.0] - 2026-12-23
+
+### Added
+- **Send feedback.** A link in the menu, and on the screen shown after an error,
+  opens an email to feedback@fareleaf.com in your own mail app, with the app's
+  version in the subject. The app itself still sends nothing.
+
+### Changed
+- The privacy policy names that address and says what happens to an email sent
+  to it.
+
 ## [1.42.0] - 2026-12-23
 
 ### Added
