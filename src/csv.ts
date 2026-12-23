@@ -1,4 +1,6 @@
 import type { Report, Expense } from './types'
+import { currencyOf, moneyDecimals, roundMoney } from './types'
+import { personalPortion } from './mealAllowance'
 import { safeFileName, shareOrDownloadFile } from './share'
 
 const HEADERS = ['Date', 'Title', 'Merchant', 'Category', 'Amount', 'Personal Amount', 'Currency', 'Notes']
@@ -19,7 +21,18 @@ const UTF8_BOM = '﻿'
 function neutralizeFormula(value: string): string {
   // Tab and carriage return too: some spreadsheet imports trim leading
   // whitespace and then evaluate what is left.
-  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
+  const start = /^\s*[=+\-@＝＋－＠]|^[\t\r]/.test(value) ? `'${value}` : value
+  // Where the decimal mark is a comma, a spreadsheet splits this file at
+  // semicolons instead, so a formula after one (or after a tab or a line break)
+  // opened in a cell of its own. A list in a note ("- taxi") is left alone,
+  // unless what follows calls a function or another program ("- F(1)", "- a|b").
+  return start.replace(/([;\t\r\n])(?=[\s"]*(?:[=@＝＠]|[+\-＋－](?:\S|[^;\t\r\n]*(?:[\w.]\(|\|))))/g, "$1'")
+}
+
+/** An amount as the screen and the PDF round it, with the decimals its currency has. */
+function csvAmount(amount: number, currency: string): string {
+  const decimals = moneyDecimals(currency)
+  return roundMoney(amount, decimals).toFixed(decimals)
 }
 
 function csvEscape(value: string): string {
@@ -36,9 +49,9 @@ export function buildExpenseCsv(expenses: Expense[]): string {
       neutralizeFormula(e.title),
       neutralizeFormula(e.merchant),
       neutralizeFormula(e.category),
-      e.amount.toFixed(2),
-      e.personalAmount ? e.personalAmount.toFixed(2) : '0.00',
-      neutralizeFormula(e.currency),
+      csvAmount(e.amount, e.currency),
+      csvAmount(personalPortion(e), e.currency),
+      neutralizeFormula(currencyOf(e.currency)),
       neutralizeFormula(e.notes),
     ]),
   ]

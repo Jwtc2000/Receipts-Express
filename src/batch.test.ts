@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetFakeIndexedDB } from './test/idb-reset'
 import type { Expense, Report } from './types'
 import type { ExtractedReceipt } from './ocr'
+import { currencyUsedIn } from './capture'
 
 // Each fake file's content says what the scan of it finds, as JSON, and its
 // stored picture is those same bytes. "broken" can't be opened, "unreadable"
@@ -203,6 +204,34 @@ describe('runBatch', () => {
   })
 })
 
+describe('the currency of a batch', () => {
+  it('does not put a receipt with a "$" on it in the pounds of the one before', async () => {
+    const { expenses } = await add([
+      photo({ merchant: 'Tea', total: 9, date: '2026-12-01', currency: 'GBP' }, 'a.jpg'),
+      photo({ merchant: 'Bagels', total: 8, date: '2026-12-02', dollarSign: true }, 'b.jpg'),
+    ])
+    expect(Object.fromEntries(expenses.map((e) => [e.merchant, e.currency]))).toEqual({ Tea: 'GBP', Bagels: 'USD' })
+    // Pesos also have the "$", so on a trip to Mexico it stays theirs.
+    const trip = [expense('a', { currency: 'mxn', createdAt: 1 }), expense('b', { currency: 'EUR', createdAt: 2 })]
+    expect(currencyUsedIn(trip, 'r', true)).toBe('MXN')
+    expect(currencyUsedIn(trip, 'r')).toBe('EUR')
+    expect(currencyUsedIn([], 'r', true)).toBe('USD')
+  })
+
+  it("takes each receipt's own, and the report's last one when it doesn't say", async () => {
+    const { expenses } = await add([
+      photo({ merchant: 'Café', total: 9, date: '2026-12-01', currency: 'EUR' }, 'a.jpg'),
+      photo({ merchant: 'Kiosk', total: 3, date: '2026-12-01' }, 'b.jpg'),
+      photo({ merchant: 'Cabs', total: 14, date: '2026-12-02', currency: 'GBP' }, 'c.jpg'),
+    ])
+    expect(Object.fromEntries(expenses.map((e) => [e.merchant, e.currency]))).toEqual({
+      Café: 'EUR',
+      Kiosk: 'EUR',
+      Cabs: 'GBP',
+    })
+  })
+})
+
 describe('what to check', () => {
   const all = (...e: Expense[]) => e
 
@@ -229,7 +258,7 @@ describe('what to check', () => {
     expect(dateDoubt(expense('a', { date: '2099-01-01' }), trip(), week)).toBe('Date is in the future')
   })
 
-  // The reader takes 03/11/2026 as March 11, so a European trip in the first
+  // When 03/11/2026 is taken as March 11, a European trip in the first
   // twelve days of a month lands on one day of many months.
   it('says when a date fits once its day and month are swapped', () => {
     const swap = 'Day and month may be swapped'
@@ -239,6 +268,26 @@ describe('what to check', () => {
     expect(dateDoubt(expense('c', { date: '2026-12-11' }), trip(), mixed)).toBe(swap)
     const report = trip({ startDate: '2026-11-02', endDate: '2026-11-06' })
     expect(dateDoubt(expense('d', { date: '2026-03-11' }), report, [])).toBe(swap)
+  })
+
+  it('names the other date of a foreign receipt, until the date is changed', () => {
+    const e = expense('a', { date: '2025-11-03', currency: 'EUR' })
+    const item = {
+      key: 0, fileName: '', status: 'added' as const, expenseId: 'a',
+      readDate: '2025-11-03', otherDate: '2025-03-11', isForeign: true,
+    }
+    expect(itemDoubts(item, e, undefined, [e])).toEqual(['Or Mar 11, 2025?'])
+    expect(itemDoubts({ ...item, noCurrency: true }, e, undefined, [e])[0]).toBe('Check the currency')
+    expect(itemDoubts(item, { ...e, date: '2025-03-11' }, undefined, [e])).toEqual([])
+    expect(itemDoubts({ ...item, isForeign: undefined }, { ...e, currency: 'USD' }, undefined, [e])).toEqual([])
+  })
+
+  it('asks about a currency that came from the other receipts, unless it is dollars', () => {
+    const e = expense('a', { currency: 'GBP' })
+    const item = { key: 0, fileName: '', status: 'added' as const, expenseId: 'a', noCurrency: true }
+    expect(itemDoubts(item, e, undefined, [e])).toEqual(['Check the currency'])
+    expect(itemDoubts({ ...item, noCurrency: false }, e, undefined, [e])).toEqual([])
+    expect(itemDoubts(item, { ...e, currency: 'USD' }, undefined, [e])).toEqual([])
   })
 
   it('drops the questions once the expense was opened, but not what is missing', () => {

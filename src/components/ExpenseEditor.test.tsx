@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ExtractedReceipt } from '../ocr'
 import type { Expense } from '../types'
 
 // Scope note: this covers the specific gap the audit flagged — the
@@ -15,11 +16,13 @@ const db = vi.hoisted(() => ({
   // reads the one it is given.
   getReport: vi.fn((id: string) => Promise.resolve({ id, name: 'the report', createdAt: 1, startDate: '', endDate: '' })),
   saveExpenseWithImage: vi.fn().mockResolvedValue(undefined),
+  inMemory: vi.fn((blob: Blob) => Promise.resolve(blob)),
+  isPrivateWindowError: vi.fn(() => false),
+  PRIVATE_WINDOW_MESSAGE: 'private window',
   getImage: vi.fn((id: string) => Promise.resolve({ id, blob: new Blob(['x']) })),
   nextPosition: vi.fn().mockResolvedValue(0),
   listReports: vi.fn().mockResolvedValue([]),
   listAllExpenses: vi.fn().mockResolvedValue([]),
-  saveReport: vi.fn().mockResolvedValue(undefined),
   deleteExpense: vi.fn().mockResolvedValue(undefined),
   snapshotExpense: vi.fn().mockResolvedValue({ reports: [], expenses: [], images: [] }),
   restoreSnapshot: vi.fn().mockResolvedValue(undefined),
@@ -207,6 +210,58 @@ describe('ExpenseEditor and a scan that finishes late', () => {
   })
 })
 
+describe('ExpenseEditor and a receipt from abroad', () => {
+  const scan = async (found: Partial<ExtractedReceipt>, props = {}) => {
+    const { extractReceipt } = await import('../ocr')
+    vi.mocked(extractReceipt).mockResolvedValueOnce({ rawText: '', ...found })
+    const user = userEvent.setup()
+    const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} {...props} />)
+    await user.upload(pickFileInput(container), new File(['photo'], 'receipt.jpg', { type: 'image/jpeg' }))
+    await screen.findByText(/Details extracted/)
+    return user
+  }
+  const euro = { total: 42.5, date: '2026-11-03', otherDate: '2026-03-11', isForeign: true as const, currency: 'EUR' }
+
+  it('fills in the currency and asks which way round the date is', async () => {
+    const user = await scan(euro)
+    expect(screen.getByLabelText('Currency')).toHaveValue('EUR')
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-11-03')
+
+    const question = screen.getByRole('group', { name: /could be either way round/ })
+    const [first, second] = within(question).getAllByRole('button')
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+    await user.click(second)
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-03-11')
+    expect(second).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('stops asking once another date is entered', async () => {
+    await scan(euro)
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-11-05' } })
+    expect(screen.queryByRole('group', { name: /either way round/ })).not.toBeInTheDocument()
+  })
+
+  it('does not ask about a receipt with nothing foreign about it', async () => {
+    await scan({ total: 9, date: '2026-03-11', otherDate: '2026-11-03' })
+    expect(screen.queryByRole('group', { name: /either way round/ })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Currency')).toHaveValue('USD')
+  })
+
+  it('says when a foreign receipt does not show its currency', async () => {
+    const user = await scan({ total: 125.5, date: '2026-10-14', isForeign: true })
+    expect(screen.getByText(/Couldn't tell the currency/)).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Currency'))
+    await user.type(screen.getByLabelText('Currency'), 'cop')
+    expect(screen.queryByText(/Couldn't tell the currency/)).not.toBeInTheDocument()
+  })
+
+  it('leaves the currency of a saved expense alone when its photo is replaced', async () => {
+    getExpense.mockResolvedValue(baseExpense({ imageId: 'img-1', currency: 'GBP' }))
+    await scan(euro, { expenseId: 'expense-1' })
+    expect(screen.getByLabelText('Currency')).toHaveValue('GBP')
+  })
+})
+
 describe('ExpenseEditor PDF text', () => {
   it("fills the fields from a PDF's own text and does not run OCR", async () => {
     const { extractReceipt, receiptFromText } = await import('../ocr')
@@ -237,7 +292,7 @@ describe('ExpenseEditor PDF text', () => {
     const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
 
     await user.upload(pickFileInput(container), new File(['%PDF'], 'mixed.pdf', { type: 'application/pdf' }))
-    await screen.findByText(/Details extracted/)
+    await screen.findByText(/Couldn't read the receipt/)
     expect(receiptFromText).not.toHaveBeenCalled()
     expect(extractReceipt).toHaveBeenCalledWith(pages, expect.any(Function))
   })
@@ -249,7 +304,7 @@ describe('ExpenseEditor PDF text', () => {
     const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
 
     await user.upload(pickFileInput(container), new File(['%PDF'], 'scan.pdf', { type: 'application/pdf' }))
-    await screen.findByText(/Details extracted/)
+    await screen.findByText(/Couldn't read the receipt/)
     expect(extractReceipt).toHaveBeenCalledOnce()
   })
 })
@@ -528,6 +583,34 @@ describe('ExpenseEditor submit-time validation', () => {
     expect(saveExpenseWithImage).not.toHaveBeenCalled()
   })
 
+  it('refuses an amount finer than the currency goes', async () => {
+    const user = userEvent.setup()
+    render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+
+    await user.type(screen.getByPlaceholderText('e.g. Team lunch'), 'Fuel')
+    await user.type(screen.getByLabelText('Amount'), '10.005')
+    await user.click(screen.getByRole('button', SAVE))
+    expect(await screen.findByRole('alert')).toHaveTextContent('USD has 2 decimal places at most')
+    expect(saveExpenseWithImage).not.toHaveBeenCalled()
+
+    // Kuwaiti dinars have three.
+    await user.clear(screen.getByLabelText('Currency'))
+    await user.type(screen.getByLabelText('Currency'), 'KWD')
+    await user.click(screen.getByRole('button', SAVE))
+    await waitFor(() => expect(saveExpenseWithImage).toHaveBeenCalled())
+  })
+
+  it('keeps saving a finer amount from an earlier version while it is left alone', async () => {
+    const user = userEvent.setup()
+    getExpense.mockResolvedValue(baseExpense({ amount: 10.005 }))
+    render(<ExpenseEditor reportId="report-1" expenseId="expense-1" onDone={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getByLabelText('Amount')).toHaveValue(10.005))
+    await user.click(screen.getByRole('button', SAVE))
+    await waitFor(() => expect(saveExpenseWithImage).toHaveBeenCalled())
+    expect(saveExpenseWithImage.mock.calls[0][0]).toMatchObject({ amount: 10.005 })
+  })
+
   it('accepts a personal amount equal to the whole expense', async () => {
     const user = userEvent.setup()
     render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
@@ -582,7 +665,6 @@ describe('ExpenseEditor in 1.25.0', () => {
   beforeEach(() => {
     db.listReports.mockResolvedValue([])
     db.listAllExpenses.mockResolvedValue([])
-    db.saveReport.mockClear()
     db.nextPosition.mockClear()
   })
 
@@ -622,6 +704,7 @@ describe('ExpenseEditor in 1.25.0', () => {
     ])
     const ocr = await import('../ocr')
     vi.mocked(ocr.extractReceipt).mockResolvedValueOnce({ merchant: 'Cafe', date: '2026-07-18', total: 4.5, rawText: '' })
+    db.getReport.mockResolvedValueOnce(report('memphis') as never)
     const onDone = vi.fn()
     const file = new File(['photo'], 'receipt.jpg', { type: 'image/jpeg' })
     render(<ExpenseEditor initialFile={file} onDone={onDone} />)
@@ -629,7 +712,7 @@ describe('ExpenseEditor in 1.25.0', () => {
     await userEvent.setup().click(screen.getByRole('button', SAVE_BUTTON))
     await waitFor(() => expect(onDone).toHaveBeenCalledWith({ id: 'memphis', name: 'Report memphis' }))
     expect(saveExpenseWithImage.mock.calls[0][0].reportId).toBe('memphis')
-    expect(db.saveReport).not.toHaveBeenCalled()
+    expect(saveExpenseWithImage.mock.calls[0][3]).toBeUndefined()
   })
 
   it('makes a new report for a receipt no report covers', async () => {
@@ -640,16 +723,33 @@ describe('ExpenseEditor in 1.25.0', () => {
     await user.type(screen.getByLabelText('Amount'), '20')
     await user.type(screen.getByLabelText('Merchant'), 'Cafe')
     await user.click(screen.getByRole('button', SAVE_BUTTON))
-    await waitFor(() => expect(db.saveReport).toHaveBeenCalled())
-    const made = db.saveReport.mock.calls[0][0]
+    await waitFor(() => expect(saveExpenseWithImage).toHaveBeenCalled())
+    // Handed over with the expense, to be written together with it.
+    const made = saveExpenseWithImage.mock.calls[0][3]
     expect(made).toMatchObject({ startDate: '', endDate: '' })
     expect(made.name).toMatch(/^Expenses, /)
     expect(saveExpenseWithImage.mock.calls[0][0].reportId).toBe(made.id)
   })
 
+  // Saving put the expense back without the photo still shown on the screen.
+  it('puts the receipt back too when the expense was deleted in another tab', async () => {
+    getExpense.mockResolvedValueOnce(baseExpense({ imageId: 'img-1' }))
+    const blob = new Blob(['photo'])
+    getImage.mockResolvedValueOnce({ id: 'img-1', blob })
+    const user = userEvent.setup()
+    render(<ExpenseEditor reportId="report-1" expenseId="expense-1" onDone={vi.fn()} />)
+    await screen.findByAltText('Receipt, page 1')
+    getExpense.mockResolvedValueOnce(undefined)
+    await user.click(screen.getByRole('button', SAVE_BUTTON))
+    await waitFor(() => expect(saveExpenseWithImage).toHaveBeenCalled())
+    const [expense, newImages] = saveExpenseWithImage.mock.calls[0]
+    expect(newImages).toEqual([{ id: expense.imageId, blob }])
+  })
+
   it('moves a saved expense to the report picked for it', async () => {
     getExpense.mockResolvedValue(baseExpense({ position: 3 }))
     db.listReports.mockResolvedValue([report('report-1'), report('report-2')])
+    db.getReport.mockResolvedValueOnce(report('report-2') as never)
     const onDone = vi.fn()
     const user = userEvent.setup()
     render(<ExpenseEditor reportId="report-1" expenseId="expense-1" onDone={onDone} />)
@@ -671,6 +771,26 @@ describe('ExpenseEditor in 1.25.0', () => {
     await waitFor(() => expect(screen.getByLabelText('Currency')).toHaveValue('CAD'))
     await user.type(screen.getByLabelText('Merchant'), 'air canada')
     expect(screen.getByLabelText('Category')).toHaveValue('Travel')
+  })
+
+  it('asks about a currency taken from the report, and keeps a "$" receipt out of its pounds', async () => {
+    const { extractReceipt } = await import('../ocr')
+    db.listAllExpenses.mockResolvedValue([baseExpense({ id: 'old', currency: 'GBP', createdAt: 5 })])
+    const user = userEvent.setup()
+    const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+    await waitFor(() => expect(screen.getByLabelText('Currency')).toHaveValue('GBP'))
+
+    vi.mocked(extractReceipt).mockResolvedValueOnce({ rawText: '', total: 12.86 })
+    await user.upload(pickFileInput(container), new File(['photo'], 'one.jpg', { type: 'image/jpeg' }))
+    await screen.findByText(/Details extracted/)
+    expect(screen.getByLabelText('Currency')).toHaveValue('GBP')
+    expect(screen.getByText(/Couldn't tell the currency/)).toBeInTheDocument()
+
+    vi.mocked(extractReceipt).mockResolvedValueOnce({ rawText: '', total: 15.55, dollarSign: true })
+    await user.upload(pickFileInput(container), new File(['photo'], 'two.jpg', { type: 'image/jpeg' }))
+    await waitFor(() => expect(screen.getByLabelText('Amount')).toHaveValue(15.55))
+    expect(screen.getByLabelText('Currency')).toHaveValue('USD')
+    expect(screen.queryByText(/Couldn't tell the currency/)).toBeNull()
   })
 
   it('deletes from the editor without asking, and offers Undo', async () => {
@@ -737,5 +857,75 @@ describe('ExpenseEditor in 1.25.0', () => {
     await screen.findByLabelText('Currency')
     await waitFor(() => expect(db.listAllExpenses).toHaveBeenCalled())
     expect(screen.queryByRole('group', { name: 'Recent currencies' })).toBeNull()
+  })
+})
+
+describe('A receipt swapped for another', () => {
+  const scanOf = async (...results: object[]) => {
+    const { extractReceipt } = await import('../ocr')
+    for (const r of results) vi.mocked(extractReceipt).mockResolvedValueOnce({ rawText: '', ...r })
+  }
+  const photo = (name: string) => new File(['photo'], name, { type: 'image/jpeg' })
+  const first = { merchant: 'Harbor Grill', total: 35.75, date: '2026-07-18', time: '18:42' }
+
+  // The first receipt's amount and date used to stay beside the second photo
+  // whenever the second could not be read in full, under "Details extracted".
+  it("does not leave the first receipt's details beside the second photo", async () => {
+    await scanOf(first, { merchant: 'City Taxi' })
+    const user = userEvent.setup()
+    const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+    await user.upload(pickFileInput(container), photo('one.jpg'))
+    await screen.findByText(/Details extracted/)
+    expect(screen.getByLabelText('Amount')).toHaveValue(35.75)
+
+    await user.upload(pickFileInput(container), photo('two.jpg'))
+    await screen.findByText(/No amount found/)
+    expect(screen.getByLabelText('Amount')).toHaveValue(null)
+    expect(screen.getByLabelText('Date')).not.toHaveValue('2026-07-18')
+    expect(screen.getByLabelText(/^Time/)).toHaveValue('')
+    expect(screen.getByLabelText('Merchant')).toHaveValue('City Taxi')
+    expect(screen.getByLabelText('Title')).toHaveValue('City Taxi')
+  })
+
+  it('keeps what was typed, and clears the rest, when the receipt is removed', async () => {
+    await scanOf({ ...first, currency: 'EUR' })
+    const user = userEvent.setup()
+    const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+    await user.upload(pickFileInput(container), photo('one.jpg'))
+    await screen.findByText(/Details extracted/)
+    expect(screen.getByLabelText('Currency')).toHaveValue('EUR')
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '30' } })
+    await user.click(screen.getByRole('button', { name: /remove/i }))
+    expect(screen.getByLabelText('Currency')).toHaveValue('USD')
+    expect(screen.getByLabelText('Amount')).toHaveValue(30)
+    expect(screen.getByLabelText('Merchant')).toHaveValue('')
+    expect(screen.getByLabelText('Title')).toHaveValue('')
+  })
+
+  it('says so when a photo gave nothing', async () => {
+    await scanOf({})
+    const user = userEvent.setup()
+    const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+    await user.upload(pickFileInput(container), photo('blurred.jpg'))
+    expect(await screen.findByText(/Couldn't read the receipt/)).toBeInTheDocument()
+    expect(screen.queryByText(/Details extracted/)).toBeNull()
+  })
+})
+
+describe('Leaving while a file is still being processed', () => {
+  // It is not in the draft yet, so Back used to drop it without asking.
+  it('asks first, for a receipt picked before the editor opened', async () => {
+    const { compressImage } = await import('../image')
+    const { hasUnsavedWork } = await import('../unsavedWork')
+    vi.mocked(compressImage).mockReturnValueOnce(new Promise(() => {}))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const onDone = vi.fn()
+    render(<ExpenseEditor initialFile={new File(['photo'], 'one.jpg', { type: 'image/jpeg' })} onDone={onDone} />)
+    await screen.findByText(/Processing file/)
+    expect(hasUnsavedWork()).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/^Discard this expense/))
+    expect(onDone).not.toHaveBeenCalled()
+    confirm.mockRestore()
   })
 })

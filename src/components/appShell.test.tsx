@@ -12,7 +12,10 @@ const { registerSW, update } = vi.hoisted(() => ({
 }))
 let options: Options = {}
 vi.mock('virtual:pwa-register', () => ({ registerSW }))
-vi.mock('../backup', () => ({ exportBackup: vi.fn(() => Promise.resolve(true)) }))
+vi.mock('../backup', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../backup')>()),
+  exportBackup: vi.fn(() => Promise.resolve({ unreadable: [] })),
+}))
 
 const { default: UpdateBanner } = await import('./UpdateBanner')
 const { default: GlobalErrorToast } = await import('./GlobalErrorToast')

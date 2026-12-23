@@ -8,6 +8,170 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.34.6] - 2026-12-22
+
+### Security
+- At fareleaf.com the browser now stops the app's offline helper (its service
+  worker), as well as the app itself, from contacting any other address.
+- fareleaf.com tells browsers to use only a secure connection for the next six months.
+- CSV export: a function call placed after a semicolon, a minus sign and a space in
+  a note is kept as text too, in spreadsheets that split at semicolons.
+
+### Changed
+- The privacy policy names both hosts where it had only GitHub, says what traffic
+  figures Cloudflare shows the author, and says that several receipts can be picked at
+  once. The app asks everyone to agree to it again.
+
+## [1.34.5] - 2026-12-22
+
+### Fixed
+- An exchange rate typed in the report menu could be saved as blank when the app
+  was busy.
+
+## [1.34.4] - 2026-12-22
+
+### Fixed
+- **US receipts on a trip abroad are no longer added as pounds or euros.** A
+  receipt with only a "$" on it took the currency of the receipt before it. It
+  now goes in as US dollars, or as the dollars or pesos the report already has.
+- A receipt that shows no currency at all still takes the one before it, and the
+  app now asks you to check it, both for one receipt and in Add many.
+
+## [1.34.3] - 2026-12-22
+
+### Fixed
+- A photo with no readable amount, such as one taken sideways, could switch the
+  currency to yen. The currency is now filled in only together with an amount.
+
+## [1.34.2] - 2026-12-22
+
+### Fixed
+- **A replaced receipt no longer keeps the first one's details.** When the second
+  photo couldn't be read in full, the amount, date and merchant of the first
+  stayed beside it. They are now cleared. What you typed yourself stays.
+- **Undo brings back everything after a double tap on Delete.** A second tap on
+  Delete report could make Undo return the report without its photos, or not at
+  all. Delete expense, and Remove after adding many receipts, had the same
+  fault.
+- A photo with nothing readable in it says so, instead of "Details extracted".
+  One with no amount says that.
+- Going back while a photo or PDF is still being processed asks before dropping
+  it, and so does Open on the "Added to" message over an unsaved receipt.
+- Going back saves what you were typing in a menu or in a report's name.
+- Quick taps between screens no longer raise a false "your last change may not
+  have been saved" notice.
+- Going forward to a deleted expense shows its report, not an empty form.
+- Undo no longer closes a new report you are part-way through naming.
+- Escape cancels renaming a report instead of saving the new name.
+- Long report names, totals in several currencies and long Undo messages fit on
+  small screens and with large text. The Undo button used to be pushed off the
+  edge, and Scan receipt and Add many were cut off.
+- The new report form scrolls on a phone held sideways.
+
+## [1.34.1] - 2026-12-22
+
+### Fixed
+- **A refund saved before 1.13.0 comes off the business total.** Those versions
+  stored the whole of a refund as personal, so $100 with a $40 refund came to
+  $100. It is $60 now, and the refund also comes off that day's meals when it
+  was a meal.
+- The PDF's totals subtract exactly. An exact half cent in a conversion could be
+  rounded down, so a report showed $298.28 less $109.36 as $188.91. **A
+  converted figure on an existing report can move by one cent because of this.**
+- A day's meals in a currency with three decimals (such as the Kuwaiti dinar)
+  are no longer counted as over the allowance when they are under it, and the
+  CSV keeps the third decimal, as the PDF does.
+- Totals in many currencies go onto several lines in the PDF. They ran over
+  their labels and off the page.
+- The PDF shows accented letters, Polish and Czech amounts, minus signs and
+  dates that came out as "?" on phones set to some languages. Letters its font
+  lacks are drawn without their accents.
+- A personal part of a refund comes off what the employee owes.
+
+### Changed
+- **The total in US dollars is the sum of the rows above it.** Each converted
+  expense is rounded to the cent and then added, so adding up the PDF's "In USD"
+  column gives the printed total. Until now the total was converted in one go
+  and could differ by a cent or a few. **A report in more than one currency that
+  you already have can move by that much**, on screen and in the PDF.
+- An amount finer than its currency goes, such as $10.005, is refused when it is
+  typed. Two of them showed as $10.01 each and $20.01 together. One already
+  saved stays as it is.
+
+### Security
+- Receipt text that looks like a formula is also made harmless after a semicolon
+  or a line break. In countries that write decimals with a comma, spreadsheets
+  start a new cell there, and the formula ran.
+
+## [1.34.0] - 2026-12-22
+
+### Added
+- **Receipts from abroad.** The scanner knows the words for a total in French,
+  Spanish, German, Italian, Portuguese and Dutch, months by name in those
+  languages, and amounts written like 1 284,60 or 1'048.50.
+- The currency is filled in when the receipt shows it (€, £, ¥, CHF and others).
+  When a foreign receipt doesn't, the app says to check it.
+- When a foreign receipt's date can be read two ways, such as 03/11/2026, the
+  app picks the likelier one and asks. After **Add many**, those receipts are
+  listed under "To check" with the other date.
+
+### Fixed
+- 03/11/2026 on a European receipt was saved as March 11 with nothing said.
+- With a total labelled "Importe" or "Summe", the cash handed over could be
+  taken for the total.
+- ¥1980 was read as 19.80.
+- Dates such as 14-Nov-2026 were not read at all.
+
+## [1.33.3] - 2026-12-22
+
+### Changed
+- **Calmer reminders to back up.** "This browser may erase your receipts" is now
+  "Save a copy of your receipts", with a button that makes the backup. It shows
+  only in Safari, and in other browsers on iPhone and iPad, where saved data can
+  be cleared after about a week away. It never shows in the Home Screen app, and
+  stays quiet for five days after a backup.
+- The Backup card, the first screen and the About menu say the same things in
+  plainer words. The terms have not changed, so nobody is asked to agree again.
+
+### Fixed
+- The reminder suggested moving to the Home Screen app without saying that it
+  starts empty. It now says to back up first and restore there.
+- The reminder stayed hidden in a Safari tab that had been promised lasting
+  storage. Safari does not say that promise covers the one-week rule.
+
+## [1.33.2] - 2026-12-22
+
+### Fixed
+- **One photo the browser could no longer read stopped every backup,** and the
+  PDF of the report it was in. The backup now holds everything else and names
+  the expense to photograph again, and the PDF has a page that says so.
+- **A receipt could be attached to the wrong expense.** If "Save and scan next"
+  failed because storage was full, the next photo was put on whichever expense
+  was opened next, in place of its own. It now waits for the first expense to
+  be saved.
+- **An expense could disappear with two tabs open.** Saved into a report that
+  the other tab had deleted, it was never shown again. It now goes into a new
+  report.
+- With a report open in two tabs, exporting or changing it in one undid changes
+  made in the other, or brought back a report deleted there.
+- Saving an expense that was deleted in another tab put it back without its
+  receipt.
+- Each failed save of a first receipt, with storage full, left an empty report.
+- A double tap on Create made two reports.
+- A backup of more than 5,000 photos, 10,000 expenses or 1,000 reports could be
+  made but not restored.
+- A restore that doesn't fit on the device now says so, and that nothing was
+  changed.
+- Safari doesn't keep photos in a private window, and saving one there said only
+  that something went wrong. The app now says why, and to use a normal window.
+
+## [1.33.1] - 2026-12-22
+
+### Fixed
+- **Undo after a delete did not bring back receipt photos in Safari.** Undoing a
+  deleted expense failed, and a deleted report came back with no expenses in
+  it. The photos are now held in memory until the Undo has gone.
+
 ## [1.33.0] - 2026-12-22
 
 ### Added

@@ -2,6 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import type { Report, Expense } from '../types'
 import {
   CURRENCY_CODE_MESSAGE,
+  currencyOf,
   ENTRY_YEAR_MESSAGE,
   formatMoney,
   formatTotal,
@@ -17,7 +18,7 @@ import {
   tripRange,
   usdTotal,
 } from '../types'
-import { getReport, saveReport, listExpenses, deleteReport, getImage, snapshotReport, restoreSnapshot } from '../db'
+import { getReport, updateReport as updateStoredReport, listExpenses, deleteReport, getImage, snapshotReport, restoreSnapshot } from '../db'
 import { exportReportPdf } from '../pdf'
 import { exportReportCsv } from '../csv'
 import { expenseMatches } from '../search'
@@ -46,35 +47,20 @@ interface Props {
 
 export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, onEditExpense, onDeleted }: Props) {
   const [report, setReport] = useState<Report | null>(null)
-  // The latest report, including changes whose write has not finished. Each
-  // save replaces the whole record, so two saves started from the same
+  // Each save replaces the whole record, so two saves started from the same
   // render (a rate and the meal allowance, both committed as the drawer
-  // closes) used to have the second write put the first one's field back.
-  // Saves now run one after another, each applied to the latest report.
-  const reportRef = useRef<Report | null>(null)
+  // closes) used to have the second write put the first one's field back, and
+  // a save here undid whatever another tab had changed. Saves run one after
+  // another, each applied to the report as it is stored at that moment.
   const saveChain = useRef<Promise<void>>(Promise.resolve())
-  useEffect(() => {
-    reportRef.current = report
-  }, [report])
   const updateReport = (change: (latest: Report) => Report | null): Promise<void> => {
     const run = async () => {
-      const latest = reportRef.current
-      if (!latest) return
-      const updated = change(latest)
-      if (!updated) return
-      reportRef.current = updated
-      setReport(updated)
-      try {
-        await saveReport(updated)
-      } catch (err) {
-        // Put back what is actually stored, so the screen does not show a
-        // change that was never saved and the same edit can be tried again.
-        if (reportRef.current === updated) {
-          reportRef.current = latest
-          setReport(latest)
-        }
-        throw err
-      }
+      // Shown only once it is stored, so a failed save leaves the screen as
+      // it was and the same edit can be tried again.
+      const stored = await updateStoredReport(reportId, change)
+      if (stored) setReport(stored)
+      // Deleted in another tab: there is nothing left to show.
+      else onBack()
     }
     const next = saveChain.current.then(run, run)
     saveChain.current = next.catch(() => {})
@@ -192,7 +178,7 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
   // ---- FOREIGN -> USD conversion (manually-entered rates; see Report Menu) ----
 
   const foreignCurrencies = [
-    ...new Set(expenses.map((e) => e.currency.trim().toUpperCase()).filter((c) => c && c !== 'USD')),
+    ...new Set(expenses.map((e) => currencyOf(e.currency)).filter((c) => c !== 'USD')),
   ].sort()
   // The allowance's own currency needs a rate too: a meal in another currency
   // is converted to it through US dollars.
@@ -240,21 +226,38 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
     }
   }
 
+  // Set once the rename is saved or cancelled: taking the focused field off
+  // the page can fire its blur, which would save again.
+  const renameEnded = useRef(false)
   const startRename = () => {
     if (!report) return
+    renameEnded.current = false
     setNameDraft(report.name)
     setRenaming(true)
   }
 
   const saveRename = async () => {
-    if (!report) return
+    if (!report || renameEnded.current) return
+    renameEnded.current = true
     const name = nameDraft.trim()
     setRenaming(false)
     await updateReport((latest) => (name && name !== latest.name ? { ...latest, name } : null))
   }
 
-  const openMenu = () => {
-    if (!report) return
+  const cancelRename = () => {
+    renameEnded.current = true
+    setRenaming(false)
+  }
+
+  const openMenu = async () => {
+    // Read again: the fields save as a set when the menu closes, so filled from
+    // what this screen last read they put back whatever another tab changed.
+    const report = await getReport(reportId)
+    if (!report) {
+      onBack()
+      return
+    }
+    setReport(report)
     // A report may have no trip dates (they are optional since 1.25.0, and
     // the card then shows its receipts' dates), so a blank stays blank
     // rather than turning into today the moment the menu is closed.
@@ -306,15 +309,25 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
     })
   }
 
+  // A second tap took a second snapshot, after the delete had started, and its
+  // Undo replaced the first one's: it put back the report without its photos,
+  // or nothing at all.
+  const deletingRef = useRef(false)
   const removeReport = async () => {
-    if (!report) return
+    if (!report || deletingRef.current) return
+    deletingRef.current = true
     // Kept in memory until the toast's Undo has gone: a question before the
     // delete is answered by habit, an Undo after it by someone who can see
     // what went.
-    const snapshot = await snapshotReport(report.id)
-    await deleteReport(report.id)
-    setMenuOpen(false)
-    onDeleted(`Deleted "${report.name}"`, () => restoreSnapshot(snapshot))
+    try {
+      const snapshot = await snapshotReport(report.id)
+      await deleteReport(report.id)
+      setMenuOpen(false)
+      onDeleted(`Deleted "${report.name}"`, () => restoreSnapshot(snapshot))
+    } catch (err) {
+      deletingRef.current = false
+      throw err
+    }
   }
 
   const saveTripSettings = async () => {
@@ -493,9 +506,12 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
                           min="0"
                           placeholder="e.g. 1.08"
                           value={exchangeRateDrafts[currency] ?? ''}
-                          onChange={(e) =>
-                            setExchangeRateDrafts((d) => ({ ...d, [currency]: e.target.value }))
-                          }
+                          onChange={(e) => {
+                            // Read now: React may run the function below after
+                            // it has put the field's old value back.
+                            const { value } = e.target
+                            setExchangeRateDrafts((d) => ({ ...d, [currency]: value }))
+                          }}
                           onBlur={(e) => void saveExchangeRate(currency, e.target.value)}
                         />
                       </label>
@@ -674,6 +690,9 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
               value={nameDraft}
               onChange={(e) => setNameDraft(e.target.value)}
               onBlur={() => void saveRename()}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && !e.nativeEvent.isComposing) cancelRename()
+              }}
             />
           </form>
         ) : (
