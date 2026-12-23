@@ -388,6 +388,10 @@ describe('Leaving a screen part-way through something', () => {
     await screen.findByRole('heading', { level: 1, name: /Sample regional visit/ })
     fireEvent.click(screen.getByRole('button', { name: 'Report menu' }))
     const allowance = await screen.findByLabelText('Daily meal allowance')
+    // Opening the drawer moves focus into it just after it is drawn. Wait for
+    // that, or it can take the focus back from the field.
+    const drawer = screen.getByRole('dialog')
+    await waitFor(() => expect(drawer).toContainElement(document.activeElement as HTMLElement))
     allowance.focus()
     fireEvent.change(allowance, { target: { value: '91' } })
     await browserBack()

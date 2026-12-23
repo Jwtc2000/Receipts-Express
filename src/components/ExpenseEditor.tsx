@@ -20,7 +20,7 @@ import { makeReportFor, pickReportFor, NEW_REPORT } from '../filing'
 import { useModal } from '../hooks/useModal'
 import { isPdfFile } from '../pdfDetect'
 import { captureErrorMessage, categoryUsedAt, currencyUsedIn, openReceiptFile, readDetails, type CapturedFile } from '../capture'
-import type { ExtractedReceipt } from '../ocr'
+import { isReaderLoaded, type ExtractedReceipt } from '../ocr'
 import { asksAboutDate } from '../receiptLocale'
 import { setHasUnsavedWork, isDiscardConfirmed, noteEdit } from '../unsavedWork'
 import { rotateImage } from '../image'
@@ -136,7 +136,11 @@ export default function ExpenseEditor({
   const [extraImageBlobs, setExtraImageBlobs] = useState<Blob[]>([])
   const [extraImageUrls, setExtraImageUrls] = useState<string[]>([])
   const [imageChanged, setImageChanged] = useState(false)
-  const [scanState, setScanState] = useState<'idle' | 'scanning' | 'done' | 'no-amount' | 'failed'>('idle')
+  const [scanState, setScanState] = useState<'idle' | 'scanning' | 'done' | 'no-amount' | 'failed' | 'no-reader'>('idle')
+  // The text reader is still being fetched, as it is before the first scan on a device.
+  const [gettingReader, setGettingReader] = useState(false)
+  // The receipt attached now, for reading it again once the reader can be loaded.
+  const capturedRef = useRef<CapturedFile | null>(null)
   const [scanPct, setScanPct] = useState(0)
   // Whether the last details came from the PDF's own text rather than OCR.
   const [readFromText, setReadFromText] = useState(false)
@@ -506,14 +510,23 @@ export default function ExpenseEditor({
     // even though OCR (below) is still running in the background.
     setPicking(false)
 
-    // Auto-extract details: exact from a PDF's own text, a guess from OCR.
+    await scanDetails(captured)
+  }
+
+  /** Fill in the details of the receipt just attached: exact from a PDF's own text, a guess from OCR. */
+  const scanDetails = async (captured: CapturedFile) => {
+    capturedRef.current = captured
     const scan = ++scanGenRef.current
     setReadFromText(!!captured.fromText)
     setScanned({})
     setScanState('scanning')
     setScanPct(0)
+    setGettingReader(!captured.fromText && !isReaderLoaded())
     try {
-      const extracted = await readDetails(captured, setScanPct)
+      const extracted = await readDetails(captured, (pct) => {
+        setGettingReader(false)
+        setScanPct(pct)
+      })
       if (scan !== scanGenRef.current) return
       // OCR is a guess. It fills a field only when the user has not typed in
       // it, and, when an existing expense is being edited, only when that
@@ -573,9 +586,11 @@ export default function ExpenseEditor({
       // or sideways photo, sent people looking for details that weren't there.
       const { merchant, date, time, total } = extracted
       setScanState(total !== undefined ? 'done' : merchant || date || time ? 'no-amount' : 'failed')
-    } catch {
+    } catch (err) {
       // The receipt is already attached; OCR failing just means manual entry.
-      if (scan === scanGenRef.current) setScanState('failed')
+      if (scan === scanGenRef.current) {
+        setScanState((err as Error)?.name === 'ReaderUnavailable' ? 'no-reader' : 'failed')
+      }
     }
   }
 
@@ -1047,7 +1062,7 @@ export default function ExpenseEditor({
             {scanState === 'scanning' && (
               <div className="scan-banner" role="status">
                 <div className="spinner" />
-                Reading receipt… {scanPct}%
+                {gettingReader ? 'Getting ready to read receipts. The first time can take a minute…' : `Reading receipt… ${scanPct}%`}
               </div>
             )}
             {scanState === 'done' && (
@@ -1067,6 +1082,21 @@ export default function ExpenseEditor({
                 {canRotate
                   ? "Couldn't read the receipt. If the photo is sideways, tap Rotate. Otherwise enter the details below."
                   : "Couldn't read the receipt — enter details manually"}
+              </div>
+            )}
+            {scanState === 'no-reader' && (
+              <div className="scan-banner warn" role="status">
+                <span>
+                  The part of the app that reads receipts hasn't downloaded yet. Connect to the internet and try again,
+                  or enter the details below.
+                </span>
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  onClick={() => capturedRef.current && void scanDetails(capturedRef.current)}
+                >
+                  Try again
+                </button>
               </div>
             )}
             {captureError && (

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ExtractedReceipt } from '../ocr'
 import type { Expense } from '../types'
@@ -29,7 +29,7 @@ const db = vi.hoisted(() => ({
 }))
 const { getExpense, saveExpenseWithImage, getImage } = db
 vi.mock('../db', () => db)
-vi.mock('../ocr', () => ({ extractReceipt: vi.fn().mockResolvedValue({}), receiptFromText: vi.fn(() => null) }))
+vi.mock('../ocr', () => ({ isReaderLoaded: vi.fn(() => true), extractReceipt: vi.fn().mockResolvedValue({}), receiptFromText: vi.fn(() => null) }))
 vi.mock('../pdfReceipt', () => ({
   readPdfReceipt: vi.fn(() => Promise.resolve({ pages: [new Blob(['page'])], text: '', pagesWithoutText: 1 })),
 }))
@@ -190,6 +190,39 @@ describe('ExpenseEditor and a scan that finishes late', () => {
     // The untouched merchant field is filled in; the typed amount stands.
     await waitFor(() => expect(screen.getByPlaceholderText("e.g. Joe's Diner")).toHaveValue('Corner Market'))
     expect(screen.getByLabelText('Amount')).toHaveValue(42.1)
+  })
+
+  it('says the text reader is missing, not that the receipt is unreadable, and tries again', async () => {
+    const { extractReceipt } = await import('../ocr')
+    vi.mocked(extractReceipt).mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'ReaderUnavailable' }))
+    vi.mocked(extractReceipt).mockResolvedValueOnce({ merchant: 'Corner Market', total: 9.5, rawText: '' })
+    const user = userEvent.setup()
+    const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+
+    await user.upload(pickFileInput(container), new File(['photo'], 'new.jpg', { type: 'image/jpeg' }))
+    await screen.findByText(/hasn't downloaded yet/)
+    expect(screen.queryByText(/Couldn't read the receipt/)).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    await screen.findByText(/Details extracted/)
+    expect(screen.getByLabelText('Amount')).toHaveValue(9.5)
+  })
+
+  it('says it is getting ready while the text reader is still downloading', async () => {
+    const { extractReceipt, isReaderLoaded } = await import('../ocr')
+    vi.mocked(isReaderLoaded).mockReturnValueOnce(false)
+    let progress: ((pct: number) => void) | undefined
+    vi.mocked(extractReceipt).mockImplementationOnce((_pages, onProgress) => {
+      progress = onProgress
+      return new Promise(() => {})
+    })
+    const user = userEvent.setup()
+    const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+
+    await user.upload(pickFileInput(container), new File(['photo'], 'new.jpg', { type: 'image/jpeg' }))
+    await screen.findByText(/Getting ready to read receipts/)
+    act(() => progress!(12))
+    expect(screen.getByText('Reading receipt… 12%')).toBeInTheDocument()
   })
 
   it('does not replace saved values when the photo on an existing expense is replaced', async () => {

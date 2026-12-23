@@ -272,6 +272,11 @@ export default defineConfig({
       },
       workbox: {
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+        // Take charge of the page that installed it. Without this the first
+        // visit ran with no service worker, so the text reader it fetched was
+        // not kept, and a second scan failed offline. An update still waits
+        // for the person to choose it: this acts only once it is active.
+        clientsClaim: true,
         // OCR/PDF engine files are large, so they're cached on first use
         // instead of being precached (see runtimeCaching below)
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],

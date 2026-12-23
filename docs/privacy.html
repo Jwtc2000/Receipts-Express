@@ -251,7 +251,7 @@
   <header class="page-header">
     <p class="eyebrow">Fareleaf</p>
     <h1>Privacy Policy</h1>
-    <p class="dates">Effective 8 August 2026 · Last updated 22 December 2026 (revision 3)</p>
+    <p class="dates">Effective 8 August 2026 · Last updated 23 December 2026</p>
     <p class="header-return"><a class="back-to-app" href="../">← Back to Fareleaf</a></p>
   </header>
 
@@ -342,8 +342,10 @@
       <p>
         The app's service worker keeps a copy of the app's own files so it can run without a
         connection. The code and icons are stored when you install the app. The text
-        recognition and PDF engines are too large to store at install, so each is stored the
-        first time you use it; these policy pages are stored the first time you open them. No
+        recognition and PDF engines are too large to store at install. Text recognition is
+        stored soon after you accept the terms, or at your first scan if that comes first or
+        your device is set to save data. The PDF engine is stored the first time you use it;
+        these policy pages are stored the first time you open them. No
         receipt data is stored there.
       </p>
 
@@ -360,8 +362,8 @@
 
       <h3>Text recognition language database</h3>
       <p>
-        The first time a receipt needs text recognition (a photo, or a PDF without text of its
-        own), the text recognition engine fetches its English
+        Soon after you accept the terms, or the first time a receipt needs text recognition (a
+        photo, or a PDF without text of its own), the text recognition engine fetches its English
         language data from this app's own address, unpacks it, and stores it in a third
         IndexedDB database so that later scans do not have to fetch it again. The stored copy
         is roughly 5&nbsp;MB and sits under a single entry whose key ends in
@@ -370,8 +372,7 @@
         library and takes that library's default names rather than anything this app chose, so
         the database is called <code>keyval-store</code> and its one collection
         <code>keyval</code>. It holds the recognition model and nothing else: no receipt data,
-        no transcribed text, and nothing about you. It does not exist until text recognition
-        first runs, which is why a fresh install shows only the other two.
+        no transcribed text, and nothing about you. It does not exist until text recognition has been fetched.
       </p>
     </section>
 
@@ -449,10 +450,11 @@
         <strong>That host is the only third party involved, and it only ever sees a request for the
         app itself — never your receipts.</strong> Most of the app works offline once it is
         installed: the screens, your stored reports, and exporting them. The text recognition and
-        PDF engines are the exception. They are too large to store at install, so your first
-        scan and your first PDF receipt each need a connection to fetch the engine — again from
-        the same host, and again a request for the app's own files, not for your data. After
-        each has run once, it works offline too.
+        PDF engines are the exception. They are too large to store at install, so
+        each needs a connection once: text recognition is fetched in the background soon after
+        you accept the terms, and the PDF engine with your first PDF receipt — again from
+        the same host, and again a request for the app's own files, not for your data. Once
+        fetched, each works offline too.
       </p>
       <p>
         Your browser helps hold that boundary rather than leaving it to a promise. The deployed
