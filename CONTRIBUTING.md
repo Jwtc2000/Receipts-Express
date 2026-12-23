@@ -50,8 +50,9 @@ I delete issues that show real personal details. Report security problems
 ## Pull requests
 
 1. Work in your fork. Run `npm run typecheck` and `npm test`.
-2. Commit with your GitHub no-reply address. A check fails any commit that uses another address, so
-   that no private one is published by accident. GitHub shows yours under Settings, Emails.
+2. Commit with your GitHub no-reply address. I can't take commits that use any other address, so that
+   no private one is published by accident. To get yours, turn on "Keep my email addresses private"
+   under Settings, Emails on GitHub, and set it as `user.email` in git.
 3. Sign off each commit with `git commit -s`. This certifies the
    [Developer Certificate of Origin](https://developercertificate.org/): that you have the right to
    submit the work. Where the certificate speaks of the license indicated in the file, that means
@@ -60,8 +61,8 @@ I delete issues that show real personal details. Report security problems
 
 GitHub's checks may wait for me to start them. Pull requests from forks can't get every required check,
 so once I've reviewed yours I copy it to a branch here, merge it from there, and close yours with a
-link. You stay the author of your commit, and I credit you in the [changelog](./CHANGELOG.md) if you
-want that. I'm the only one who approves and merges.
+link. The merged commit names you as co-author, and I credit you in the [changelog](./CHANGELOG.md) if
+you want that. I'm the only one who approves and merges.
 
 ## Only submit what is yours
 

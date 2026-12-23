@@ -8,6 +8,8 @@
 
 ## Before you submit
 
+<!-- For contributors. The maintainer can delete this section. -->
+
 - [ ] This is a small fix, or we agreed on it in an issue.
 - [ ] I have the right to submit this, and I submit it under the Apache License 2.0, as [CONTRIBUTING.md](https://github.com/Jwtc2000/Receipts-Express/blob/main/CONTRIBUTING.md) explains.
 - [ ] Nothing here comes from a real receipt, report, backup or person.
