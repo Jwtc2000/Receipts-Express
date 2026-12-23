@@ -192,6 +192,26 @@ describe('ExpenseEditor and a scan that finishes late', () => {
     expect(screen.getByLabelText('Amount')).toHaveValue(42.1)
   })
 
+  it('picks a category from the receipt, but not over one already picked', async () => {
+    const { extractReceipt } = await import('../ocr')
+    const user = userEvent.setup()
+    const scan = async () => {
+      vi.mocked(extractReceipt).mockResolvedValueOnce({ merchant: 'Harbor Hotel', total: 200, rawText: '' })
+      const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+      return () => user.upload(pickFileInput(container), new File(['photo'], 'new.jpg', { type: 'image/jpeg' }))
+    }
+    await (await scan())()
+    await screen.findByText(/Details extracted/)
+    expect(screen.getByLabelText('Category')).toHaveValue('Lodging')
+    cleanup()
+
+    const upload = await scan()
+    await user.selectOptions(screen.getByLabelText('Category'), 'Meals')
+    await upload()
+    await screen.findByText(/Details extracted/)
+    expect(screen.getByLabelText('Category')).toHaveValue('Meals')
+  })
+
   it('says the text reader is missing, not that the receipt is unreadable, and tries again', async () => {
     const { extractReceipt } = await import('../ocr')
     vi.mocked(extractReceipt).mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'ReaderUnavailable' }))
