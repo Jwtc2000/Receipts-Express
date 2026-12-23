@@ -8,6 +8,13 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.38.0] - 2026-12-23
+
+### Added
+- **Rotate a receipt photo.** A sideways or upside-down photo that carries no
+  record of which way it was held could not be read. **Rotate**, beside Retake,
+  turns it and reads it again. When nothing was read, the message says to try it.
+
 ## [1.37.0] - 2026-12-23
 
 ### Added

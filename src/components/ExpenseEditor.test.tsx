@@ -33,7 +33,10 @@ vi.mock('../ocr', () => ({ extractReceipt: vi.fn().mockResolvedValue({}), receip
 vi.mock('../pdfReceipt', () => ({
   readPdfReceipt: vi.fn(() => Promise.resolve({ pages: [new Blob(['page'])], text: '', pagesWithoutText: 1 })),
 }))
-vi.mock('../image', () => ({ compressImage: vi.fn(() => Promise.resolve(new Blob(['compressed']))) }))
+vi.mock('../image', () => ({
+  compressImage: vi.fn(() => Promise.resolve(new Blob(['compressed']))),
+  rotateImage: vi.fn((_: Blob, turns: number) => Promise.resolve(new Blob([`turned ${turns}`]))),
+}))
 
 const { default: ExpenseEditor } = await import('./ExpenseEditor')
 
@@ -971,6 +974,59 @@ describe('A receipt swapped for another', () => {
     expect(screen.getByLabelText('Amount')).toHaveValue(30)
     expect(screen.getByLabelText('Merchant')).toHaveValue('')
     expect(screen.getByLabelText('Title')).toHaveValue('')
+  })
+
+  // The app can't tell which way up a photo with no record of it was held.
+  it('turns a sideways photo, reads it again and saves it that way', async () => {
+    const { rotateImage } = await import('../image')
+    const { extractReceipt } = await import('../ocr')
+    await scanOf({}, first)
+    const user = userEvent.setup()
+    const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+    await user.upload(pickFileInput(container), photo('sideways.jpg'))
+    await screen.findByText(/If the photo is sideways, tap Rotate/)
+    await user.click(screen.getByRole('button', { name: 'Rotate' }))
+    await screen.findByText(/Details extracted/)
+    expect(screen.getByLabelText('Amount')).toHaveValue(35.75)
+    const original = vi.mocked(rotateImage).mock.calls[0][0]
+    expect(vi.mocked(extractReceipt).mock.lastCall![0]).toEqual([await vi.mocked(rotateImage).mock.results[0].value])
+
+    // The second turn starts from the photo as taken, not from the first turn.
+    await scanOf({})
+    await user.click(screen.getByRole('button', { name: 'Rotate' }))
+    await screen.findByText(/Couldn't read the receipt/)
+    expect(rotateImage).toHaveBeenLastCalledWith(original, 2)
+    // What the first turn read goes with it.
+    expect(screen.getByLabelText('Amount')).toHaveValue(null)
+
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '12' } })
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Lunch' } })
+    await user.click(screen.getByRole('button', SAVE_BUTTON))
+    await waitFor(() => expect(saveExpenseWithImage).toHaveBeenCalled())
+    const pages = JSON.stringify(await Promise.all(saveExpenseWithImage.mock.lastCall!.flat(3).map(async (a: unknown) =>
+      a && typeof a === 'object' && 'blob' in a ? (a.blob as Blob).text() : null)))
+    expect(pages).toContain('turned 2')
+  })
+
+  it('fills in the amount Add many could not read, once the photo is turned', async () => {
+    getExpense.mockResolvedValue(baseExpense({ imageId: 'img-1', amount: 0, date: '', merchant: '' }))
+    db.getImage.mockResolvedValueOnce({ id: 'img-1', blob: new Blob(['sideways']) })
+    await scanOf(first)
+    render(<ExpenseEditor reportId="report-1" expenseId="expense-1" onDone={vi.fn()} />)
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Rotate' }))
+    await screen.findByText(/Details extracted/)
+    expect(screen.getByLabelText('Amount')).toHaveValue(35.75)
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-07-18')
+  })
+
+  it('offers no Rotate for a PDF of several pages', async () => {
+    const { readPdfReceipt } = await import('../pdfReceipt')
+    vi.mocked(readPdfReceipt).mockResolvedValueOnce({ pages: [new Blob(['1']), new Blob(['2'])], text: '', pagesWithoutText: 2 })
+    const user = userEvent.setup()
+    const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+    await user.upload(pickFileInput(container), new File(['%PDF'], 'two.pdf', { type: 'application/pdf' }))
+    await screen.findByText(/Couldn't read the receipt/)
+    expect(screen.queryByRole('button', { name: 'Rotate' })).toBeNull()
   })
 
   it('says so when a photo gave nothing', async () => {

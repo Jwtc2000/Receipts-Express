@@ -21,6 +21,23 @@ export async function compressImage(file: Blob, maxDim = 1800, quality = 0.85): 
   return encodeJpeg(canvas, quality)
 }
 
+/** Turn a photo clockwise by a number of quarter turns. */
+export async function rotateImage(photo: Blob, quarterTurns: number, quality = 0.9): Promise<Blob> {
+  const bitmap = await loadBitmap(photo)
+  const { width, height } = bitmap
+  const onItsSide = quarterTurns % 2 !== 0
+  const canvas = document.createElement('canvas')
+  canvas.width = onItsSide ? height : width
+  canvas.height = onItsSide ? width : height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Image rotation failed: no 2D canvas available')
+  ctx.translate(canvas.width / 2, canvas.height / 2)
+  ctx.rotate((quarterTurns * Math.PI) / 2)
+  ctx.drawImage(bitmap, -width / 2, -height / 2)
+  if ('close' in bitmap) bitmap.close()
+  return encodeJpeg(canvas, quality)
+}
+
 /**
  * Encode a canvas as JPEG and release its pixel buffer. A canvas holds its
  * full-size buffer until it is garbage-collected, and a 25-page PDF makes
