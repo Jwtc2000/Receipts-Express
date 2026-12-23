@@ -638,7 +638,8 @@ in the `feather-icons` 4.29.2 npm package. Releases up to 4.29.0 carry `2013-201
 
 The derivation is real and was checked glyph by glyph, and the record of that check is the
 header comment in `src/components/icons.tsx`. In that file, these reproduce Feather path data:
-`camera` (Feather `camera`), `trash` (`trash`), `swap` (`repeat`) and `search` (`search`) are
+`camera` (Feather `camera`), `trash` (`trash`), `swap` (`repeat`), `search` (`search`) and
+`rotate` (`rotate-cw`) are
 identical; `image` (`image`) is identical but for a dropped `ry` on the rect; `warning`
 (`alert-triangle`) is identical, with the `L` after the moveto left implicit; `backup`
 (`download`) keeps Feather's arrow and redraws the tray; `file` (`file-text`) keeps the frame

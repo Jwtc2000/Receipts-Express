@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { blobToDataURL, compressImage, encodeJpeg, imageDimensions } from './image'
+import { blobToDataURL, compressImage, rotateImage, encodeJpeg, imageDimensions } from './image'
 import { decodePixels, encodePixels, installFakeCanvas, type FakeCanvas, type Pixels } from './test/fakeCanvas'
 
 /** A solid image, `rgba` at every pixel. */
@@ -112,6 +112,19 @@ describe('compressImage', () => {
       await expect(compressImage(new Blob(['garbage']))).rejects.toThrow('Could not load image')
       expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:receipt')
     })
+  })
+})
+
+describe('rotateImage', () => {
+  it('swaps the sides for a quarter turn and keeps them for a half', async () => {
+    const photo = encodePixels(solid(40, 20, [200, 10, 10, 255]))
+    const size = async (turns: number) => {
+      const out = decodePixels(await rotateImage(photo, turns))
+      return [out.width, out.height]
+    }
+    expect(await size(1)).toEqual([20, 40])
+    expect(await size(2)).toEqual([40, 20])
+    expect(await size(3)).toEqual([20, 40])
   })
 })
 

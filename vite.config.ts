@@ -172,8 +172,11 @@ function copyStaticDocsPlugin(): Plugin {
 // (wrangler.jsonc); the GitHub Pages build sets BASE_PATH.
 const base = process.env.BASE_PATH ?? '/'
 
-// Two files Cloudflare reads and does not serve. The headers are the ones a
-// <meta> CSP cannot carry. The rewrite serves the app at /, which
+// Two files Cloudflare reads and does not serve. The policy in the headers
+// covers what a <meta> CSP cannot: framing, and the service worker, which takes
+// its policy from its own response and could otherwise reach any address. It is
+// sent with every file and applies on top of the <meta> one, so it holds only
+// what is the same for the app and the pages under docs/. The rewrite serves the app at /, which
 // "html_handling": "none" in wrangler.jsonc would otherwise answer with a 404.
 function cloudflareFilesPlugin(): Plugin {
   return {
@@ -186,7 +189,8 @@ function cloudflareFilesPlugin(): Plugin {
         fileName: '_headers',
         source: [
           '/*',
-          "  Content-Security-Policy: frame-ancestors 'none'",
+          "  Content-Security-Policy: connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+          '  Strict-Transport-Security: max-age=15552000',
           '  X-Content-Type-Options: nosniff',
           '  Referrer-Policy: no-referrer',
           '',

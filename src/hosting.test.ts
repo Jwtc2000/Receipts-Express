@@ -30,7 +30,11 @@ describe('builds for the two addresses', () => {
     expect(manifest.id).toBe('/')
     expect(manifest.start_url).toBe('/')
     expect(readFileSync(join(outDir, '_redirects'), 'utf-8')).toBe('/ /index.html 200\n')
-    expect(readFileSync(join(outDir, '_headers'), 'utf-8')).toContain("frame-ancestors 'none'")
+    const headers = readFileSync(join(outDir, '_headers'), 'utf-8')
+    expect(headers).toContain("frame-ancestors 'none'")
+    // The service worker has no policy but this one.
+    expect(headers).toMatch(/^\/\*\n {2}Content-Security-Policy: connect-src 'self';/)
+    expect(headers).toContain('Strict-Transport-Security: max-age=')
     // A shared link shows a picture only if the address in the page is a real file.
     const page = readFileSync(join(outDir, 'index.html'), 'utf-8')
     const image = /property="og:image" content="https:\/\/fareleaf\.com\/([^"]+)"/.exec(page)?.[1]
