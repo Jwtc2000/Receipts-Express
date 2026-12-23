@@ -1,7 +1,7 @@
 {
   "name": "receipts-express",
   "private": true,
-  "version": "1.35.0",
+  "version": "1.37.0",
   "description": "Scan receipts, organize expense reports, export polished PDFs.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
