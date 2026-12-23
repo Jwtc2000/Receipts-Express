@@ -43,6 +43,7 @@ import {
 } from '../backup'
 import { addProject, getProfile, removeProject, saveProfile, type Profile } from '../profile'
 import { expenseMatches } from '../search'
+import { shouldInstallFirst } from '../welcome'
 import { useModal } from '../hooks/useModal'
 import { usePresence, DRAWER_EXIT_MS } from '../hooks/usePresence'
 import Icon from './icons'
@@ -696,6 +697,20 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
               Scan a receipt and it starts a report for you. Already have photos of them? Tap Add many and choose
               them all at once.
             </p>
+            {shouldInstallFirst() && (
+              <section className="install-first" aria-labelledby="install-first-title">
+                <h3 id="install-first-title">Install Fareleaf first</h3>
+                <p>
+                  Add Fareleaf to your Home Screen before your first receipt. Receipts you scan in Safari don't move
+                  over by themselves.
+                </p>
+                <ol>
+                  <li>Open Safari's menu beside the address, then tap Share.</li>
+                  <li>Tap Add to Home Screen. It may be under View More.</li>
+                  <li>Open Fareleaf from its new icon.</li>
+                </ol>
+              </section>
+            )}
           </div>
         ) : (
           <>

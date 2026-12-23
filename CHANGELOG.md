@@ -8,6 +8,29 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.40.0] - 2026-12-23
+
+### Added
+- **The app gets its text reader ready before the first scan.** It downloads in
+  the background soon after the terms are accepted, so the first scan is quick
+  and works offline. A device set to save data still downloads it at the first
+  scan.
+- On an iPhone or iPad, the empty first screen in Safari shows how to add the app
+  to the Home Screen before the first receipt. Receipts scanned in Safari don't
+  move over by themselves.
+
+### Fixed
+- **Scanning offline works after a first visit.** The text reader used on that
+  visit was not kept, so a scan without a connection failed the next time.
+- A scan that fails because the text reader could not be downloaded says so and
+  offers to try again. It used to blame the receipt.
+- The first scan says it is getting ready while the reader downloads, instead of
+  staying at 0%.
+
+### Changed
+- The terms and the privacy policy say when the text reader is downloaded. The
+  app asks everyone to agree to them again.
+
 ## [1.39.0] - 2026-12-23
 
 ### Changed

@@ -7,6 +7,8 @@ import GlobalErrorToast from './components/GlobalErrorToast'
 import WelcomeGate from './components/WelcomeGate'
 import FirstRunNotice from './components/FirstRunNotice'
 import ErrorBoundary from './components/ErrorBoundary'
+import { needsAcceptance } from './terms'
+import { fetchReaderEarly } from './readerSetup'
 import { DB_VERSION_CHANGE_EVENT } from './db'
 import './styles.css'
 import { applySeason } from './season'
@@ -36,6 +38,13 @@ function Root() {
   // React 18's types had no `inert`; React 19's do, and this still works.
   useEffect(() => {
     behindRef.current?.toggleAttribute('inert', gateOpen)
+  }, [gateOpen])
+
+  // Once the terms are accepted, get the text reader ready, so that a first
+  // scan somewhere without a connection works.
+  useEffect(() => {
+    if (gateOpen || needsAcceptance()) return
+    return fetchReaderEarly()
   }, [gateOpen])
 
   // A newer copy of the app in another tab needs this tab to let go of the
