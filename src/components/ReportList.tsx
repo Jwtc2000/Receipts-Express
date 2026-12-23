@@ -17,7 +17,16 @@ import {
   todayIso,
   tripRange,
 } from '../types'
-import { isPrivateWindowError, listReports, listExpenses, saveReport } from '../db'
+import {
+  isPrivateWindowError,
+  listHiddenExpenses,
+  listReports,
+  listExpenses,
+  recoverHiddenExpenses,
+  saveReport,
+} from '../db'
+import { makeRecoveredReport } from '../filing'
+import { salvageBackup } from '../salvage'
 import {
   BACKED_UP_EVENT,
   backupResult,
@@ -39,7 +48,7 @@ import { usePresence, DRAWER_EXIT_MS } from '../hooks/usePresence'
 import Icon from './icons'
 import DrawerSection from './DrawerSection'
 import ProjectSelect from './ProjectSelect'
-import RestoreSheet from './RestoreSheet'
+import RestoreSheet, { notRecovered } from './RestoreSheet'
 import { ArrowDivider, HeaderPlanes, SeasonGreeting } from './decorative'
 import { LogoTitle } from './LogoTitle'
 import { applySeason, decorationsOn, setDecorations } from '../season'
@@ -93,6 +102,21 @@ function lastAllowance(summaries: ReportSummary[]): { amount: string; currency: 
   }
 }
 
+/** What bringing hidden expenses back did, naming the ones whose photo is gone. */
+export function recoveredNote(moved: Expense[], photoLost: Expense[], reportName: string): { text: string; ok: boolean } {
+  const n = moved.length
+  const back = `Brought back ${n} expense${n === 1 ? '' : 's'}, in a new report called "${reportName}".`
+  if (photoLost.length === 0) return { text: back, ok: true }
+  const names = photoLost.slice(0, 3).map((e) => e.title || e.merchant || 'Untitled expense')
+  const more = photoLost.length - names.length
+  return {
+    text:
+      `${back} ${n === 1 ? 'It has' : `${photoLost.length} of them ${photoLost.length === 1 ? 'has' : 'have'}`} lost a receipt photo that is no longer on ` +
+      `this device: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}. Photograph ${photoLost.length === 1 ? 'that receipt' : 'those receipts'} again if you can.`,
+    ok: false,
+  }
+}
+
 export default function ReportList({ dataVersion, onOpenReport, onEditExpense, onScan, onAddMany }: Props) {
   const [summaries, setSummaries] = useState<ReportSummary[] | null>(null)
   const [allExpenses, setAllExpenses] = useState<Expense[]>([])
@@ -121,6 +145,10 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
   const [newProject, setNewProject] = useState('')
   const [decorations, setDecorationsShown] = useState(decorationsOn)
   const [newReportProject, setNewReportProject] = useState('')
+  // Expenses stored without a report, and what came of bringing them back.
+  const [hiddenCount, setHiddenCount] = useState(0)
+  const [recovering, setRecovering] = useState(false)
+  const [recoverNote, setRecoverNote] = useState<{ text: string; ok: boolean } | null>(null)
   const restoreInput = useRef<HTMLInputElement>(null)
   // A checked backup file waiting on the person's answer in the restore sheet.
   const [restorePlan, setRestorePlan] = useState<BackupPlan | null>(null)
@@ -162,6 +190,8 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
       })
     }
     result.sort(byTrip)
+    const hidden = await listHiddenExpenses()
+    setHiddenCount(hidden.length)
     setSummaries(result)
     setAllExpenses(flatExpenses)
     setReportNames(names)
@@ -250,6 +280,21 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
     }
   }
 
+  const doRecover = async () => {
+    setRecovering(true)
+    setRecoverNote(null)
+    try {
+      const report = makeRecoveredReport()
+      const { moved, photoLost } = await recoverHiddenExpenses(report)
+      await refresh()
+      if (moved.length > 0) setRecoverNote(recoveredNote(moved, photoLost, report.name))
+    } catch {
+      setRecoverNote({ text: "Couldn't bring them back. Nothing was changed. Try again.", ok: false })
+    } finally {
+      setRecovering(false)
+    }
+  }
+
   // A restore writes with `put`, so a record in the backup replaces the record
   // on this device that shares its id — including one edited since the backup
   // was taken — and nothing can undo that. So the file is validated first,
@@ -260,7 +305,15 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
     setBackupBusy(true)
     setBackupNote(null)
     try {
-      setRestorePlan(await validateBackup(file))
+      setRestorePlan(
+        await validateBackup(file).catch(async (err: unknown) => {
+          // A damaged backup can still hold most of its receipts. Offer what
+          // can be read; with nothing to offer, say what was wrong.
+          const partial = await salvageBackup(file).catch(() => null)
+          if (!partial) throw err
+          return partial
+        }),
+      )
     } catch (err) {
       // validateBackup names what it rejected — which record, or which limit.
       // Showing that beats collapsing every failure into one guess about the
@@ -301,10 +354,16 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
       setProfile(getProfile())
       const { reports, expenses } = plan.counts
       const restored = `Restored ${reports} report${reports === 1 ? '' : 's'}, ${expenses} expense${expenses === 1 ? '' : 's'}`
+      const lost = plan.damage ? ` from a damaged file. ${notRecovered(plan)}` : ''
       setBackupNote(
         committed.profile === 'failed'
-          ? { text: `${restored} — but the profile in the backup couldn't be saved, so this device's own is unchanged`, ok: false }
-          : { text: restored, ok: true },
+          ? {
+              text: lost
+                ? `${restored}${lost} The profile in the backup couldn't be saved either, so this device's own is unchanged.`
+                : `${restored} — but the profile in the backup couldn't be saved, so this device's own is unchanged`,
+              ok: false,
+            }
+          : { text: `${restored}${lost}`, ok: !plan.damage },
       )
       await refresh()
     } catch (err) {
@@ -704,6 +763,40 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
           </>
         )}
 
+        {!query && summaries !== null && (hiddenCount > 0 || recoverNote) && (
+          <section className={`backup-card recover-card${hiddenCount > 0 ? ' stale' : ''}`}>
+            <div className="backup-info">
+              <h3>
+                {hiddenCount > 0 && <Icon name="warning" size={16} />}
+                {hiddenCount > 0
+                  ? `${hiddenCount} hidden expense${hiddenCount === 1 ? '' : 's'} found`
+                  : 'Hidden expenses'}
+              </h3>
+              {hiddenCount > 0 && (
+                <p className="muted">
+                  {hiddenCount === 1 ? 'It was' : 'They were'} saved into a report that had been deleted in another
+                  tab, so the app couldn't show {hiddenCount === 1 ? 'it' : 'them'}. Bring {hiddenCount === 1 ? 'it' : 'them'}{' '}
+                  back in a new report, then keep or delete {hiddenCount === 1 ? 'it' : 'them'} there.
+                </p>
+              )}
+              <p className={`backup-result${recoverNote ? (recoverNote.ok ? ' ok' : ' error') : ''}`} role="status">
+                {recoverNote?.text}
+              </p>
+            </div>
+            <div className="backup-actions">
+              {hiddenCount > 0 ? (
+                <button className="btn primary small" onClick={() => void doRecover()} disabled={recovering}>
+                  {recovering ? 'Working…' : `Bring ${hiddenCount === 1 ? 'it' : 'them'} back`}
+                </button>
+              ) : (
+                <button className="btn ghost small" onClick={() => setRecoverNote(null)}>
+                  OK
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+
         {!query && summaries !== null && (() => {
           void backupTick // re-read localStorage after each backup
           const hasData = summaries.some((s) => s.count > 0)
@@ -713,7 +806,8 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
           // plain-styled "Never backed up" card that reads as a second,
           // undismissable nag. A healthy (recently backed up) card still
           // shows, since that's ongoing utility (Restore access), not a nag.
-          if (hasData && backupIsStale() && !showWarning) return null
+          // The result of a restore stays up either way.
+          if (hasData && backupIsStale() && !showWarning && !backupNote) return null
           return (
             <section className={`backup-card${showWarning ? ' stale' : ''}`}>
               <div className="backup-info">
