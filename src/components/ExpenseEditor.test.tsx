@@ -860,6 +860,77 @@ describe('ExpenseEditor in 1.25.0', () => {
   })
 })
 
+describe('what the card was charged', () => {
+  const label = 'Card charge in USD (optional)'
+  const open = async (overrides: Partial<Expense>) => {
+    getExpense.mockResolvedValue(baseExpense(overrides))
+    render(<ExpenseEditor reportId="report-1" expenseId="expense-1" onDone={vi.fn()} />)
+    await screen.findByDisplayValue('Lunch')
+  }
+  const save = () => fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+  const saved = async () => {
+    await waitFor(() => expect(saveExpenseWithImage).toHaveBeenCalled())
+    return saveExpenseWithImage.mock.calls[0][0] as Expense
+  }
+  const type = (value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+
+  it('is asked for only on an expense in another currency', async () => {
+    await open({})
+    expect(screen.queryByLabelText(label)).toBeNull()
+    fireEvent.change(screen.getByLabelText('Currency'), { target: { value: 'EUR' } })
+    expect(screen.getByLabelText(label)).toBeInTheDocument()
+  })
+
+  it('is saved as typed, and comes back when the expense is opened', async () => {
+    await open({ currency: 'EUR' })
+    type('13.98')
+    save()
+    expect(await saved()).toMatchObject({ amount: 12.5, currency: 'EUR', chargedUsd: 13.98 })
+    cleanup()
+    await open({ currency: 'EUR', chargedUsd: 13.98 })
+    expect(screen.getByLabelText(label)).toHaveValue(13.98)
+  })
+
+  it('is not stored when left blank, cleared, or once the expense is in dollars', async () => {
+    await open({ currency: 'EUR' })
+    save()
+    expect(await saved()).not.toHaveProperty('chargedUsd')
+    cleanup()
+    saveExpenseWithImage.mockClear()
+    await open({ currency: 'EUR', chargedUsd: 13.98 })
+    type('')
+    save()
+    expect(await saved()).not.toHaveProperty('chargedUsd')
+    cleanup()
+    saveExpenseWithImage.mockClear()
+    await open({ currency: 'EUR', chargedUsd: 13.98 })
+    fireEvent.change(screen.getByLabelText('Currency'), { target: { value: 'USD' } })
+    save()
+    expect(await saved()).not.toHaveProperty('chargedUsd')
+  })
+
+  it('refuses text the number field cannot read, which reads as blank', async () => {
+    await open({ currency: 'EUR' })
+    Object.defineProperty(screen.getByLabelText(label), 'validity', { value: { badInput: true } })
+    save()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/plain number/)
+    expect(saveExpenseWithImage).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['0', /more than zero/],
+    ['-4', /more than zero/],
+    ['13.985', /2 decimal places/],
+  ])('refuses %s, and says why at the field', async (value, message) => {
+    await open({ currency: 'EUR' })
+    type(value)
+    save()
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(screen.getByLabelText(label)).toHaveFocus()
+    expect(saveExpenseWithImage).not.toHaveBeenCalled()
+  })
+})
+
 describe('A receipt swapped for another', () => {
   const scanOf = async (...results: object[]) => {
     const { extractReceipt } = await import('../ocr')

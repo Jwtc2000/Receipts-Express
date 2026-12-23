@@ -1926,6 +1926,16 @@ body {
   white-space: nowrap;
   align-self: flex-start;
   padding-top: 2px;
+  text-align: right;
+}
+
+/* What the card was charged, under an amount in another currency. */
+.expense-charged {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--muted);
 }
 
 /* What an expense is missing, under its category: "No receipt", "No date". */
@@ -2118,6 +2128,11 @@ body {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.field-hint {
+  font-size: 0.8rem;
   color: var(--muted);
 }
 

@@ -8,6 +8,21 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.35.0] - 2026-12-23
+
+### Added
+- **The exact amount your card was charged.** An expense in another currency has
+  a new optional field, "Card charge in USD". Copy the amount from your card
+  statement and the app uses it for that expense instead of the report's
+  exchange rate: in the totals, the meal allowance, the PDF and the CSV. A
+  personal part takes the same share of the charge. The PDF says which expenses
+  used a card charge. Left blank, the exchange rate applies as before.
+- **US dollar amounts in the CSV.** Two new columns at the end, "Amount in USD"
+  and "Personal Amount in USD", give the figures the PDF's totals are made of.
+  They are blank for an expense with no card charge and no exchange rate. The
+  other columns keep their places.
+- Search finds an expense by what the card was charged.
+
 ## [1.34.6] - 2026-12-22
 
 ### Security

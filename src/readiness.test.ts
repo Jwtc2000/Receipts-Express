@@ -40,6 +40,15 @@ describe('expenseIssues', () => {
 })
 
 describe('reportIssueLines', () => {
+  it('asks for no rate where the card charge was entered', () => {
+    const charged = expense({ currency: 'EUR', chargedUsd: 12.1 })
+    expect(expenseIssues(charged, {})).toEqual([])
+    expect(reportIssueLines({}, [charged])).toEqual([])
+    expect(reportIssueLines({}, [charged, expense({ id: 'b', currency: 'EUR' })])).toEqual([
+      'EUR has no exchange rate, so the USD total leaves out 1 EUR expense',
+    ])
+  })
+
   it('sums the issues for the export menu', () => {
     const lines = reportIssueLines({ exchangeRates: { EUR: 1.1 } }, [
       expense({ date: '' }),
