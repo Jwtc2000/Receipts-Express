@@ -62,10 +62,11 @@ interface Draft {
   category: string
   notes: string
   personalAmount: string
+  chargedUsd: string
 }
 
 /** The fields save() can reject, and so the fields it can send focus back to. */
-type InvalidField = 'title' | 'amount' | 'currency' | 'date' | 'time' | 'personalAmount'
+type InvalidField = 'title' | 'amount' | 'currency' | 'date' | 'time' | 'personalAmount' | 'chargedUsd'
 
 /**
  * Longest text any free-text field here may hold: MAX_STRING_LENGTH in
@@ -93,6 +94,7 @@ const emptyDraft: Draft = {
   category: 'Other',
   notes: '',
   personalAmount: '',
+  chargedUsd: '',
 }
 
 export default function ExpenseEditor({
@@ -161,8 +163,11 @@ export default function ExpenseEditor({
   const timeInput = useRef<HTMLInputElement>(null)
   const moreDetails = useRef<HTMLDetailsElement>(null)
   const personalAmountInput = useRef<HTMLInputElement>(null)
+  const chargedUsdInput = useRef<HTMLInputElement>(null)
   const errorId = useId()
   const dateQuestionId = useId()
+  const chargeId = useId()
+  const chargeHintId = useId()
   // Bumped on every pick; a still-in-flight pick whose generation no longer
   // matches when it resolves has been superseded by a newer one and must
   // not overwrite whatever the newer pick already applied.
@@ -227,6 +232,7 @@ export default function ExpenseEditor({
         category: expense.category,
         notes: expense.notes,
         personalAmount: expense.personalAmount ? String(expense.personalAmount) : '',
+        chargedUsd: expense.chargedUsd !== undefined ? String(expense.chargedUsd) : '',
       })
       if (expense.imageId) {
         const img = await getImage(expense.imageId)
@@ -368,6 +374,7 @@ export default function ExpenseEditor({
       date: dateInput,
       time: timeInput,
       personalAmount: personalAmountInput,
+      chargedUsd: chargedUsdInput,
     }
     // The personal amount sits under "More details", which may be closed.
     if (invalid.field === 'personalAmount' && moreDetails.current) moreDetails.current.open = true
@@ -625,7 +632,13 @@ export default function ExpenseEditor({
    * Check the fields, and say what is wrong against the field that is. Null
    * when something is; otherwise the values to save.
    */
-  const validate = (): { amount: number; currency: string; personalAmount: number; time: string } | null => {
+  const validate = (): {
+    amount: number
+    currency: string
+    personalAmount: number
+    time: string
+    chargedUsd: number | undefined
+  } | null => {
     const amount = parseFloat(draft.amount)
     // Number.isFinite rather than isNaN: a number input accepts "1e999", which
     // parses to Infinity. That saves, then fails the importer's Number.isFinite
@@ -730,8 +743,31 @@ export default function ExpenseEditor({
       })
       return null
     }
+    // Left out for an expense in dollars, where the field is not shown.
+    const typedCharge = currency === 'USD' ? '' : draft.chargedUsd.trim()
+    const chargedUsd = typedCharge ? parseFloat(typedCharge) : undefined
+    // Text a number field cannot read ("1,234.56" in Safari) arrives as blank,
+    // and would be saved as no charge without a word.
+    if (currency !== 'USD' && chargedUsdInput.current?.validity.badInput) {
+      setInvalid({ field: 'chargedUsd', message: 'Enter what your card was charged as a plain number, such as 1234.56.' })
+      return null
+    }
+    if (chargedUsd !== undefined && chargedUsd !== existing?.chargedUsd) {
+      const problem =
+        amount === 0
+          ? 'Enter the amount on the receipt as well as what your card was charged.'
+          : !Number.isFinite(chargedUsd) || chargedUsd * amount <= 0
+            ? `What your card was charged has to be a number ${amount < 0 ? 'less' : 'more'} than zero. Leave it blank to use the exchange rate.`
+            : roundMoney(chargedUsd, 2) !== chargedUsd
+              ? 'Check what your card was charged: USD has 2 decimal places at most.'
+              : null
+      if (problem) {
+        setInvalid({ field: 'chargedUsd', message: problem })
+        return null
+      }
+    }
     setInvalid(null)
-    return { amount, currency, personalAmount, time }
+    return { amount, currency, personalAmount, time, chargedUsd }
   }
 
   const save = async (next: 'done' | 'scan-next' = 'done') => {
@@ -742,7 +778,7 @@ export default function ExpenseEditor({
     if (submittingRef.current) return
     const valid = validate()
     if (!valid) return
-    const { amount, currency, personalAmount, time } = valid
+    const { amount, currency, personalAmount, time, chargedUsd } = valid
     // Opened now, in the tap, while the save runs: a browser opens the camera
     // only in answer to a tap, and an await in between loses it.
     if (next === 'scan-next') onScanNext?.()
@@ -809,6 +845,7 @@ export default function ExpenseEditor({
         extraImageIds,
         createdAt: existing?.createdAt ?? Date.now(),
         personalAmount,
+        ...(chargedUsd !== undefined ? { chargedUsd } : {}),
       }
       await saveExpenseWithImage(expense, newImages, staleImageIds, made)
       setDirty(false)
@@ -884,6 +921,8 @@ export default function ExpenseEditor({
   // The report picker shows for a receipt scanned from the home screen, and
   // on a saved expense when there is another report to move it to.
   const showReportPicker = !givenReportId || (!!existing && reports.length > 1)
+  // Not while "USD" is still being typed, so the field doesn't come and go.
+  const paidAbroad = !'USD'.startsWith(draft.currency.trim().toUpperCase())
   const hasMore = !!draft.notes || !!draft.personalAmount
 
   return (
@@ -1118,6 +1157,29 @@ export default function ExpenseEditor({
                 <p className="scan-question" role="status">
                   Couldn't tell the currency from this receipt. Check that it's right.
                 </p>
+              )}
+              {paidAbroad && (
+                <div className="field span-2">
+                  <label htmlFor={chargeId}>
+                    <span>Card charge in USD (optional)</span>
+                  </label>
+                  <input
+                    id={chargeId}
+                    ref={chargedUsdInput}
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0"
+                    placeholder="From your card statement"
+                    aria-invalid={invalid?.field === 'chargedUsd' || undefined}
+                    aria-describedby={invalid?.field === 'chargedUsd' ? `${errorId} ${chargeHintId}` : chargeHintId}
+                    value={draft.chargedUsd}
+                    onChange={(e) => set({ chargedUsd: e.target.value })}
+                  />
+                  <small id={chargeHintId} className="field-hint">
+                    Used for this expense instead of the report's exchange rate.
+                  </small>
+                </div>
               )}
               <label className="field">
                 <span>Date</span>

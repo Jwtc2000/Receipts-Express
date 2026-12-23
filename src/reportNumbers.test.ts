@@ -83,16 +83,31 @@ describe('the figures on the sample report', () => {
   })
 
   it('writes this CSV', () => {
-    expect(buildExpenseCsv(expenses).split('\r\n')).toEqual([
-      'Date,Title,Merchant,Category,Amount,Personal Amount,Currency,Notes',
-      '2026-09-12,Flight,Example Air,Travel,412.30,0.00,USD,"Window seat, ""economy"""',
-      '2026-09-14,Breakfast,Example Cafe,Meals,18.40,3.40,USD,',
-      '2026-09-14,Dinner,Sample Grill,Meals,36.25,0.00,USD,',
-      '2026-09-15,Lunch,Example Brasserie,Meals,22.00,0.00,EUR,',
-      '2026-09-15,Hotel,Sample Hotel,Lodging,189.00,20.00,EUR,',
-      '2026-09-16,Coffee,Example Roasters,Meals,4.50,0.00,GBP,',
-      '2026-09-16,Lunch,Sample Deli,Meals,5.02,0.00,USD,',
-      ',Travel adapter,Example Store,Supplies,12.99,0.00,USD,',
+    expect(buildExpenseCsv(SAMPLE_REPORT, expenses).split('\r\n')).toEqual([
+      'Date,Title,Merchant,Category,Amount,Personal Amount,Currency,Notes,Amount in USD,Personal Amount in USD',
+      '2026-09-12,Flight,Example Air,Travel,412.30,0.00,USD,"Window seat, ""economy""",412.30,0.00',
+      '2026-09-14,Breakfast,Example Cafe,Meals,18.40,3.40,USD,,18.40,3.40',
+      '2026-09-14,Dinner,Sample Grill,Meals,36.25,0.00,USD,,36.25,0.00',
+      '2026-09-15,Lunch,Example Brasserie,Meals,22.00,0.00,EUR,,24.20,0.00',
+      '2026-09-15,Hotel,Sample Hotel,Lodging,189.00,20.00,EUR,,207.90,22.00',
+      '2026-09-16,Coffee,Example Roasters,Meals,4.50,0.00,GBP,,,',
+      '2026-09-16,Lunch,Sample Deli,Meals,5.02,0.00,USD,,5.02,0.00',
+      ',Travel adapter,Example Store,Supplies,12.99,0.00,USD,,12.99,0.00',
+    ])
+  })
+
+  // With a card charge on the hotel, only the hotel's figures move.
+  it('uses a card charge in place of the rate, for that expense alone', () => {
+    const charged = expenses.map((e) => (e.id === 's5' ? { ...e, chargedUsd: 210.37 } : e))
+    // $484.96 + €22 x 1.1 + $210.37; personal is $3.40 + 210.37 x 20 / 189.
+    expect(reportTotals(SAMPLE_REPORT, charged)).toMatchObject({
+      spent: '$484.96 + €211.00 + £4.50',
+      business: '$481.56 + €191.00 + £4.50',
+      partialUsd: '$693.87',
+    })
+    const rows = (list: typeof expenses) => buildExpenseCsv(SAMPLE_REPORT, list).split('\r\n')
+    expect(rows(charged).filter((row, i) => row !== rows(expenses)[i])).toEqual([
+      '2026-09-15,Hotel,Sample Hotel,Lodging,189.00,20.00,EUR,,210.37,22.26',
     ])
   })
 })

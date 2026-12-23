@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { pdfSafeText } from './pdfText'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { currenciesAsCodes, graphemes, isolate, isRightToLeft, pdfCanDraw, pdfSafeText, wrapLine } from './pdfText'
 
 describe('pdfSafeText', () => {
   it('leaves text the built-in font can draw exactly as it is', () => {
@@ -31,6 +31,7 @@ describe('pdfSafeText', () => {
     expect(pdfSafeText('Łódź, Şişli')).toBe('Lódz, Sisli')
     expect(pdfSafeText('Cafe\u0301')).toBe('Café')
     expect(pdfSafeText('５００ ٣٤٫٥')).toBe('500 34.5')
+    expect(pdfSafeText('१,२३४.५०')).toBe('1,234.50')
     expect(pdfSafeText('❤️')).toBe('?')
   })
 
@@ -39,5 +40,77 @@ describe('pdfSafeText', () => {
     expect(pdfSafeText('1 234,50 Kč')).toBe('1 234,50 CZK')
     expect(pdfSafeText('\u22125,00 kr')).toBe('-5,00 kr')
     expect(pdfSafeText('￥1,980')).toBe('¥1,980')
+  })
+})
+
+describe('pdfCanDraw', () => {
+  it('is false only for text the built-in font would show a "?" in', () => {
+    expect(pdfCanDraw('Café Łódź ₹500 — ok?')).toBe(true)
+    expect(pdfCanDraw('東京')).toBe(false)
+    expect(pdfCanDraw('東京?')).toBe(false)
+    expect(pdfCanDraw('مطعم')).toBe(false)
+    expect(pdfCanDraw('Coffee ☕')).toBe(false)
+  })
+})
+
+describe('direction', () => {
+  it('goes by the first letter', () => {
+    expect(isRightToLeft('مطعم Uber')).toBe(true)
+    expect(isRightToLeft('12. קפה')).toBe(true)
+    expect(isRightToLeft('Uber مطعم')).toBe(false)
+    expect(isRightToLeft('東京 2026')).toBe(false)
+  })
+
+  it('leaves a line of the app\'s own running left to right around an Arabic name', () => {
+    expect(isRightToLeft(`${isolate('مطعم الشام')} · Dec 10, 2026 · Meals`)).toBe(false)
+    // Cut short, so the closing mark is gone.
+    expect(isRightToLeft(isolate('مطعم الشام').slice(0, -3))).toBe(false)
+    expect(isolate('Cafe')).toBe('Cafe')
+    expect(pdfSafeText('\u2068Cafe\u2069')).toBe('Cafe')
+  })
+})
+
+describe('wrapLine', () => {
+  // Every character one wide.
+  const widthOf = (text: string) => graphemes(text).length
+  const plain = (lines: string[]) => lines.map((l) => l.replace(/\u200f/g, ''))
+
+  it('breaks Chinese and Japanese without needing spaces, and loses nothing', () => {
+    const note = '取引先の田中さんと昼食。新製品の価格と納期について話し合いました。'
+    const lines = wrapLine(note, 10, widthOf)
+    expect(lines.join('')).toBe(note)
+    for (const line of lines) {
+      expect(widthOf(line)).toBeLessThanOrEqual(10)
+      expect(line).not.toMatch(/^[。、]/)
+    }
+  })
+
+  it('breaks between words where there are spaces', () => {
+    expect(wrapLine('Обед с партнёрами в кафе', 12, widthOf)).toEqual(['Обед с', 'партнёрами в', 'кафе'])
+  })
+
+  it('cuts one very long word, and never halves an emoji', () => {
+    expect(wrapLine('👩‍👩‍👧'.repeat(5), 2, widthOf)).toEqual(['👩‍👩‍👧👩‍👩‍👧', '👩‍👩‍👧👩‍👩‍👧', '👩‍👩‍👧'])
+  })
+
+  it('keeps every line of an Arabic note running right to left', () => {
+    const lines = wrapLine('عشاء مع الفريق Uber من الفندق', 14, widthOf)
+    expect(plain(lines)).toContain('Uber من الفندق')
+    for (const line of lines) expect(isRightToLeft(line)).toBe(true)
+  })
+})
+
+describe('currenciesAsCodes', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('writes a currency named in Arabic letters as its code, and leaves the others', () => {
+    const { NumberFormat } = Intl
+    vi.spyOn(Intl, 'NumberFormat').mockImplementation(function (_: unknown, options: Intl.NumberFormatOptions) {
+      return new NumberFormat('ar-EG', options)
+    } as unknown as typeof Intl.NumberFormat)
+    const money = (currency: string) => new NumberFormat('ar-EG', { style: 'currency', currency }).format(185.5)
+    const readable = currenciesAsCodes(['AED', 'USD', 'not a code'])
+    expect(pdfSafeText(readable(money('AED'))).trim()).toBe('185.50\u00a0AED')
+    expect(readable(money('USD'))).toBe(money('USD'))
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildExpenseCsv } from './csv'
+import { buildExpenseCsv as buildCsv } from './csv'
 import type { Expense } from './types'
 
 function makeExpense(overrides: Partial<Expense> = {}): Expense {
@@ -19,9 +19,12 @@ function makeExpense(overrides: Partial<Expense> = {}): Expense {
   }
 }
 
+/** The CSV of a report with no exchange rates. */
+const buildExpenseCsv = (expenses: Expense[]) => buildCsv({}, expenses)
+
 describe('buildExpenseCsv', () => {
   it('writes the header row even with no expenses', () => {
-    expect(buildExpenseCsv([])).toBe('Date,Title,Merchant,Category,Amount,Personal Amount,Currency,Notes')
+    expect(buildExpenseCsv([])).toBe('Date,Title,Merchant,Category,Amount,Personal Amount,Currency,Notes,Amount in USD,Personal Amount in USD')
   })
 
   it('writes one row per expense, in order, with amount formatted to two decimals', () => {
@@ -30,7 +33,7 @@ describe('buildExpenseCsv', () => {
       makeExpense({ title: 'Dinner', amount: 30.5 }),
     ])
     const lines = csv.split('\r\n')
-    expect(lines[0]).toBe('Date,Title,Merchant,Category,Amount,Personal Amount,Currency,Notes')
+    expect(lines[0]).toBe('Date,Title,Merchant,Category,Amount,Personal Amount,Currency,Notes,Amount in USD,Personal Amount in USD')
     expect(lines[1]).toContain('Lunch')
     expect(lines[1]).toContain('12.00')
     expect(lines[2]).toContain('Dinner')
@@ -147,6 +150,11 @@ describe('buildExpenseCsv', () => {
     expect(csv).toContain("Cab;'+SUM(1)")
     // A list in a note, and an ordinary semicolon, are left as they were typed.
     expect(csv).toContain("one\n'@SUM(1)\n- tip; 5-6 pm")
+    // A sign, then a space, still starts a formula; a list item does not.
+    const spaced = buildExpenseCsv([makeExpense({ title: 'Taxi;- WEBSERVICE("x")', merchant: "Cab;+ cmd|'/C x'!A0", notes: '\n- taxi (airport)' })])
+    expect(spaced).toContain("Taxi;'- WEBSERVICE")
+    expect(spaced).toContain("Cab;'+ cmd|")
+    expect(spaced).toContain('\n- taxi (airport)')
   })
 
   it('neutralises full-width formula characters, and ones behind a space', () => {
@@ -165,5 +173,26 @@ describe('buildExpenseCsv', () => {
   it('writes no personal amount for a refund saved with the whole of it as personal', () => {
     const cols = buildExpenseCsv([makeExpense({ amount: -40, personalAmount: -40 })]).split('\r\n')[1].split(',')
     expect(cols.slice(4, 6)).toEqual(['-40.00', '0.00'])
+  })
+})
+
+describe('the US dollar columns', () => {
+  const usd = (e: Partial<Expense>, exchangeRates?: Record<string, number>) =>
+    buildCsv({ exchangeRates }, [makeExpense(e)]).split('\r\n')[1].split(',').slice(8)
+
+  it('converts with the rate, and repeats an amount already in dollars', () => {
+    expect(usd({ amount: 189, personalAmount: 20, currency: 'EUR' }, { EUR: 1.1 })).toEqual(['207.90', '22.00'])
+    expect(usd({ amount: 42.5, personalAmount: 2.5 })).toEqual(['42.50', '2.50'])
+  })
+
+  it('gives the card charge where there is one, with or without a rate', () => {
+    // 20 of 189 is personal: 210.37 x 20 / 189 = 22.261...
+    const hotel = { amount: 189, personalAmount: 20, currency: 'EUR', chargedUsd: 210.37 }
+    expect(usd(hotel, { EUR: 1.1 })).toEqual(['210.37', '22.26'])
+    expect(usd(hotel)).toEqual(['210.37', '22.26'])
+  })
+
+  it('leaves both blank with neither, rather than writing 0', () => {
+    expect(usd({ amount: 10, currency: 'GBP' })).toEqual(['', ''])
   })
 })

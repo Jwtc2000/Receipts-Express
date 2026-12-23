@@ -24,8 +24,11 @@ export function restoreSummary(plan: BackupPlan): { taken: string; holds: string
     exported && !Number.isNaN(exported.getTime())
       ? `Taken ${exported.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`
       : 'No export date recorded'
-  const holds = `It holds ${reports} ${plural(reports, 'report', 'reports')} and ${expenses} ${plural(expenses, 'expense', 'expenses')}.`
-  const lines: RestoreLine[] = []
+  const inFile = `${reports} ${plural(reports, 'report', 'reports')} and ${expenses} ${plural(expenses, 'expense', 'expenses')}`
+  const holds = plan.damage
+    ? `This file is damaged. ${inFile} can be brought back from it.`
+    : `It holds ${inFile}.`
+  const lines: RestoreLine[] = damageLines(plan)
   lines.push(
     overwrites > 0
       ? {
@@ -36,7 +39,7 @@ export function restoreSummary(plan: BackupPlan): { taken: string; holds: string
   )
   if (missingImages > 0) {
     lines.push({
-      text: `${missingImages} receipt ${plural(missingImages, 'page', 'pages')} the expenses refer to ${plural(missingImages, 'is', 'are')} not in this file, so ${plural(missingImages, 'it', 'they')} will be missing after the restore.`,
+      text: `${missingImages} receipt ${plural(missingImages, 'page', 'pages')} the expenses refer to ${plural(missingImages, 'is', 'are')} not in this file${plan.damage ? ", or can't be read" : ''}, so ${plural(missingImages, 'it', 'they')} will be missing after the restore.`,
       tone: 'warn',
     })
   }
@@ -67,7 +70,83 @@ export function restoreSummary(plan: BackupPlan): { taken: string; holds: string
       tone: 'info',
     })
   }
+  // With this much to say, what is lost goes above the rest.
+  if (plan.damage) lines.sort((a, b) => Number(b.tone === 'warn') - Number(a.tone === 'warn'))
   return { taken, holds, lines }
+}
+
+/** "a", "a and b", "a, b and c". */
+const inWords = (parts: string[]) =>
+  parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
+
+const CUT_OFF = {
+  reports: 'The file stops partway through its reports, so any other reports, and expenses and photos, are lost.',
+  expenses:
+    'The file stops partway through its expenses. Any after that point are lost, and there is no way to tell how many. So are the photos, which come after them.',
+  images: 'The file stops partway through its photos. The reports and expenses come before the photos, so the cut lost none of those.',
+}
+
+/** Lines for a damaged file: what is lost, and what happens to the rest. */
+function damageLines(plan: BackupPlan): RestoreLine[] {
+  const d = plan.damage
+  if (!d) return []
+  const lines: RestoreLine[] = []
+  const warn = (text: string) => lines.push({ text, tone: 'warn' })
+  if (d.cutOffIn) warn(CUT_OFF[d.cutOffIn])
+  const records = unreadableRecords(plan)
+  if (records) warn(`At least ${records} in the file can't be read and will be left out.`)
+  if (d.duplicates > 0) {
+    warn(
+      `${d.duplicates} ${plural(d.duplicates, 'record has', 'records have')} the same id as an earlier one in the file. Only the first of each is used.`,
+    )
+  }
+  if (d.unownedImages > 0) {
+    warn(
+      `${d.unownedImages} ${plural(d.unownedImages, 'photo in the file belongs', 'photos in the file belong')} to no expense that can be read, so ${plural(d.unownedImages, 'it', 'they')} will be left out.`,
+    )
+  }
+  if (d.profileLost) {
+    warn("If the file held your name, employee ID, cost center and project numbers, they can't be read. The ones on this device stay as they are.")
+  }
+  if (d.regrouped > 0) {
+    lines.push({
+      text: `${d.regrouped} ${plural(d.regrouped, 'expense', 'expenses')} whose report can't be read will go into a new report called "Recovered expenses".`,
+      tone: 'info',
+    })
+  }
+  if (d.keptHere > 0) {
+    lines.push({
+      text: `${d.keptHere} ${plural(d.keptHere, 'expense', 'expenses')} already on this device will stay as ${plural(d.keptHere, 'it is', 'they are')}, because the file has lost ${plural(d.keptHere, 'its photo', 'their photos')}.`,
+      tone: 'info',
+    })
+  }
+  return lines
+}
+
+function unreadableRecords(plan: BackupPlan): string {
+  const { unreadableReports: r, unreadableExpenses: e } = plan.damage!
+  return inWords([
+    ...(r > 0 ? [`${r} ${plural(r, 'report', 'reports')}`] : []),
+    ...(e > 0 ? [`${e} ${plural(e, 'expense', 'expenses')}`] : []),
+  ])
+}
+
+/** What a restore from a damaged file did not bring back, for the note left afterwards. */
+export function notRecovered(plan: BackupPlan): string {
+  const d = plan.damage!
+  const { missingImages } = plan.counts
+  const records = unreadableRecords(plan)
+  const parts = [
+    ...(d.cutOffIn === 'reports' || d.cutOffIn === 'expenses' ? ['anything after the point where the file stops'] : []),
+    ...(records ? [`at least ${records}`] : []),
+    ...(missingImages > 0 ? [`${missingImages} receipt ${plural(missingImages, 'photo', 'photos')}`] : []),
+    ...(d.unownedImages > 0
+      ? [`${d.unownedImages} ${plural(d.unownedImages, 'photo', 'photos')} with no readable expense`]
+      : []),
+    ...(d.profileLost ? ['any profile it held'] : []),
+  ]
+  const lost = parts.length > 0 ? `Not recovered: ${inWords(parts)}. ` : ''
+  return `${lost}Check the amounts against your receipts, and keep the file.`
 }
 
 interface Props {
@@ -97,7 +176,7 @@ export default function RestoreSheet({ plan, onRestore, onCancel }: Props) {
         aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 id={titleId}>Restore this backup?</h2>
+        <h2 id={titleId}>{plan.damage ? 'Restore what can be read?' : 'Restore this backup?'}</h2>
         <p className="muted">{taken}</p>
         <p className="restore-holds">{holds}</p>
         <ul className="restore-lines">

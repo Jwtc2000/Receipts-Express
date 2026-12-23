@@ -8,12 +8,69 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
-## [1.35.0] - 2026-12-22
+## [1.38.0] - 2026-12-23
 
 ### Added
 - **Rotate a receipt photo.** A sideways or upside-down photo that carries no
   record of which way it was held could not be read. **Rotate**, beside Retake,
   turns it and reads it again. When nothing was read, the message says to try it.
+
+## [1.37.0] - 2026-12-23
+
+### Added
+- **Expenses that disappeared can be brought back.** Before 1.33.2, an expense
+  saved into a report that another tab had just deleted was stored but never
+  shown. If there are any on this device, the home screen says how many and puts
+  them in a new report, "Recovered expenses". It names any whose photo is gone.
+- **A damaged backup restores as much as can be read.** A file that was cut off,
+  or had one bad record, was refused whole. The restore prompt now says how many
+  reports and expenses can be brought back and what is lost, before anything is
+  written, and says it again afterwards. An expense already on this device is
+  left alone if the file has lost its photo. Sound backups restore as before.
+
+## [1.36.0] - 2026-12-23
+
+### Added
+- **The PDF prints Chinese, Japanese, Korean, Arabic, Hebrew, Russian, Thai,
+  Hindi and emoji.** They came out as "?". Each line with such a character is
+  drawn with the device's own fonts and placed in the PDF as a small sharp
+  picture, with its words behind it so they can be searched and copied. Nothing
+  is downloaded, it works offline, and a report without such text is the same as
+  before. A line adds about 10 KB to the file. A language the device has no font
+  for shows as empty boxes, as it does on its screen.
+
+### Changed
+- On a phone set to a language that writes currencies in its own letters, the
+  PDF shows the currency code ("185.50 AED") and ordinary digits.
+
+## [1.35.0] - 2026-12-23
+
+### Added
+- **The exact amount your card was charged.** An expense in another currency has
+  a new optional field, "Card charge in USD". Copy the amount from your card
+  statement and the app uses it for that expense instead of the report's
+  exchange rate: in the totals, the meal allowance, the PDF and the CSV. A
+  personal part takes the same share of the charge. The PDF says which expenses
+  used a card charge. Left blank, the exchange rate applies as before.
+- **US dollar amounts in the CSV.** Two new columns at the end, "Amount in USD"
+  and "Personal Amount in USD", give the figures the PDF's totals are made of.
+  They are blank for an expense with no card charge and no exchange rate. The
+  other columns keep their places.
+- Search finds an expense by what the card was charged.
+
+## [1.34.6] - 2026-12-22
+
+### Security
+- At fareleaf.com the browser now stops the app's offline helper (its service
+  worker), as well as the app itself, from contacting any other address.
+- fareleaf.com tells browsers to use only a secure connection for the next six months.
+- CSV export: a function call placed after a semicolon, a minus sign and a space in
+  a note is kept as text too, in spreadsheets that split at semicolons.
+
+### Changed
+- The privacy policy names both hosts where it had only GitHub, says what traffic
+  figures Cloudflare shows the author, and says that several receipts can be picked at
+  once. The app asks everyone to agree to it again.
 
 ## [1.34.5] - 2026-12-22
 

@@ -78,3 +78,72 @@ it('reads a blank currency as US dollars in every total', () => {
     missingRates: [],
   })
 })
+
+describe('a card charge', () => {
+  const rates = { exchangeRates: { EUR: 1.1 } }
+  const hotel = expense({ id: 'h', amount: 100, currency: 'EUR', category: 'Lodging', personalAmount: 25, chargedUsd: 113.37 })
+
+  it('replaces the rate for its own expense only', () => {
+    const taxi = expense({ id: 't', amount: 10, currency: 'EUR' })
+    expect(expenseUsd(hotel, rates)).toBe('$113.37')
+    expect(expenseUsd(taxi, rates)).toBe('$11.00')
+    // 113.37 + 11; a quarter of 113.37 is 28.3425.
+    expect(reportTotals(rates, [hotel, taxi])).toMatchObject({
+      spentUsd: '$124.37',
+      personal: '$28.34',
+      business: '$96.03',
+      rates: ['1 EUR = 1.1 USD'],
+    })
+  })
+
+  it('needs no rate, and does not list one that was not used', () => {
+    for (const report of [{}, rates]) {
+      expect(reportTotals(report, [hotel])).toMatchObject({
+        spentUsd: '$113.37',
+        business: '$85.03',
+        missingRates: [],
+        rates: [],
+        hasForeign: true,
+      })
+    }
+  })
+
+  it('says how many expenses are left out when others in the currency have a charge', () => {
+    const taxi = expense({ id: 't', amount: 10, currency: 'EUR' })
+    const tea = expense({ id: 'g', amount: 3, currency: 'GBP' })
+    expect(reportTotals({}, [hotel, taxi, tea])).toMatchObject({
+      partialUsd: '$85.03',
+      missingRates: ['EUR', 'GBP'],
+      leftOut: ['1 EUR expense', 'GBP'],
+    })
+  })
+
+  it('counts against a meal allowance in another currency', () => {
+    const lunch = expense({ amount: 40, currency: 'EUR', personalAmount: 10, chargedUsd: 45.55 })
+    const snack = expense({ amount: 5, currency: 'EUR' })
+    const used = (meals: Expense[], currency: string | undefined, r?: Record<string, number>) =>
+      foodBalanceForDate(meals, '2026-12-14', 60, currency, r)
+    // 45.55 less a quarter, 11.39.
+    expect(used([lunch], 'USD')).toMatchObject({ used: 34.16, missingRates: [] })
+    expect(used([lunch, snack], 'USD', { EUR: 1.1 })).toMatchObject({ used: 39.66 })
+    expect(used([lunch, snack], 'USD')).toMatchObject({ missingRates: ['EUR'] })
+    expect(used([lunch], 'GBP', { GBP: 1.25 })).toMatchObject({ used: 27.33 })
+    expect(used([lunch], 'GBP')).toMatchObject({ missingRates: ['GBP'] })
+    // In the allowance's own currency there is nothing to convert.
+    expect(used([lunch], 'EUR')).toMatchObject({ used: 30 })
+    expect(used([lunch], undefined)).toMatchObject({ used: 30, currency: 'EUR' })
+  })
+
+  it('is passed over where it cannot belong to the amount', () => {
+    for (const odd of [
+      { chargedUsd: 0 },
+      { chargedUsd: -5 },
+      { chargedUsd: Number.NaN },
+      { chargedUsd: 5, amount: -10 },
+    ]) {
+      const e = expense({ amount: 10, currency: 'EUR', ...odd })
+      expect(expenseUsd(e, rates)).toBe(e.amount < 0 ? '-$11.00' : '$11.00')
+    }
+    expect(expenseUsd(expense({ amount: 10, chargedUsd: 99 }), rates)).toBe('$10.00')
+  })
+})
