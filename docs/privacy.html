@@ -251,7 +251,7 @@
   <header class="page-header">
     <p class="eyebrow">Fareleaf</p>
     <h1>Privacy Policy</h1>
-    <p class="dates">Effective 8 August 2026 · Last updated 22 December 2026 (revision 2)</p>
+    <p class="dates">Effective 8 August 2026 · Last updated 22 December 2026 (revision 3)</p>
     <p class="header-return"><a class="back-to-app" href="../">← Back to Fareleaf</a></p>
   </header>
 
@@ -297,7 +297,7 @@
         transmitted anywhere.
       </p>
       <p class="muted">
-        The app creates three IndexedDB databases and five local storage values, and every one
+        The app creates three IndexedDB databases and six local storage values, and every one
         of them is described below. Only the first database holds anything of yours; the other
         two hold the app's own cache bookkeeping and the text recognition model.
       </p>
@@ -480,7 +480,7 @@
     <section>
       <h2><span class="num">7.</span>Device permissions</h2>
       <ul>
-        <li><strong>Camera and photos.</strong> Adding a receipt opens your device's standard camera or file picker, one receipt at a time, at your request. The app has no continuous camera access and never opens a live camera stream — your browser's own permission prompt governs this.</li>
+        <li><strong>Camera and photos.</strong> Adding a receipt opens your device's standard camera or file picker, for one receipt or several, at your request. The app has no continuous camera access and never opens a live camera stream — your browser's own permission prompt governs this.</li>
         <li><strong>Files.</strong> Choosing a photo, a PDF receipt, or a backup file to restore uses the same standard picker. The app can only read the file you pick.</li>
         <li><strong>Sharing.</strong> When you export, the app may hand the finished file to your device's share sheet so you can choose where it goes. You choose the destination, not the app.</li>
         <li><strong>Persistent storage.</strong> The app asks your browser to mark its storage as persistent, which makes automatic cleanup less likely to delete your reports. This is a request about durability; it transmits nothing.</li>
@@ -601,10 +601,12 @@
         acting on a controller's instructions. The author is neither. Your receipts, the text
         read from them, and everything you type never leave your device and never reach him, so
         there is no personal data of yours for him to control or process. The one exception is
-        the ordinary web-server record described in section 6: GitHub, which hosts the app,
-        sees your IP address, your browser, and the time when your browser downloads it. That
-        handling is governed by GitHub's Privacy Statement rather than by this policy, and the
-        author cannot see, configure, or retrieve any of it. This is a description of what
+        the ordinary web-server record described in section 6: the host of the address you
+        use, Cloudflare or GitHub, sees your IP address, your browser, and the time when your
+        browser downloads the app. That handling is governed by that host's own privacy policy
+        rather than by this one. For fareleaf.com, Cloudflare shows the author traffic figures,
+        such as how many requests there were and from which countries, and can show the address
+        behind a request it blocked as an attack. GitHub shows the author none of this. This is a description of what
         happens, not a claim of certification — no regulator has reviewed this app, and if you
         think this description is wrong, the contact route below is the fastest way to say so.
       </p>

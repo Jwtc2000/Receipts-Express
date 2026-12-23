@@ -37,8 +37,9 @@ function neutralizeFormula(value: string): string {
   const start = /^\s*[=+\-@＝＋－＠]|^[\t\r]/.test(value) ? `'${value}` : value
   // Where the decimal mark is a comma, a spreadsheet splits this file at
   // semicolons instead, so a formula after one (or after a tab or a line break)
-  // opened in a cell of its own. A list in a note ("- taxi") is left alone.
-  return start.replace(/([;\t\r\n])(?=[\s"]*(?:[=@＝＠]|[+\-＋－]\S))/g, "$1'")
+  // opened in a cell of its own. A list in a note ("- taxi") is left alone,
+  // unless what follows calls a function or another program ("- F(1)", "- a|b").
+  return start.replace(/([;\t\r\n])(?=[\s"]*(?:[=@＝＠]|[+\-＋－](?:\S|[^;\t\r\n]*(?:[\w.]\(|\|))))/g, "$1'")
 }
 
 /** An amount as the screen and the PDF round it, with the decimals its currency has. */

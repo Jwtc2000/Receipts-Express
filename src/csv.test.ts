@@ -150,6 +150,11 @@ describe('buildExpenseCsv', () => {
     expect(csv).toContain("Cab;'+SUM(1)")
     // A list in a note, and an ordinary semicolon, are left as they were typed.
     expect(csv).toContain("one\n'@SUM(1)\n- tip; 5-6 pm")
+    // A sign, then a space, still starts a formula; a list item does not.
+    const spaced = buildExpenseCsv([makeExpense({ title: 'Taxi;- WEBSERVICE("x")', merchant: "Cab;+ cmd|'/C x'!A0", notes: '\n- taxi (airport)' })])
+    expect(spaced).toContain("Taxi;'- WEBSERVICE")
+    expect(spaced).toContain("Cab;'+ cmd|")
+    expect(spaced).toContain('\n- taxi (airport)')
   })
 
   it('neutralises full-width formula characters, and ones behind a space', () => {

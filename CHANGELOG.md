@@ -8,7 +8,7 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
-## [1.35.0] - 2026-12-22
+## [1.35.0] - 2026-12-23
 
 ### Added
 - **The exact amount your card was charged.** An expense in another currency has
@@ -22,6 +22,20 @@ merge to `main` that changes app behavior gets a version bump and a tag.
   They are blank for an expense with no card charge and no exchange rate. The
   other columns keep their places.
 - Search finds an expense by what the card was charged.
+
+## [1.34.6] - 2026-12-22
+
+### Security
+- At fareleaf.com the browser now stops the app's offline helper (its service
+  worker), as well as the app itself, from contacting any other address.
+- fareleaf.com tells browsers to use only a secure connection for the next six months.
+- CSV export: a function call placed after a semicolon, a minus sign and a space in
+  a note is kept as text too, in spreadsheets that split at semicolons.
+
+### Changed
+- The privacy policy names both hosts where it had only GitHub, says what traffic
+  figures Cloudflare shows the author, and says that several receipts can be picked at
+  once. The app asks everyone to agree to it again.
 
 ## [1.34.5] - 2026-12-22
 
