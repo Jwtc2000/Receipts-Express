@@ -15,8 +15,8 @@ accordingly:
   served from this app's own origin as well.
 - **Storage is the browser's own on-device storage.** Reports, expenses
   and receipt images are in IndexedDB. The optional profile (name,
-  employee ID, cost center, project numbers) and four small flags and
-  timestamps are in localStorage; the Privacy Policy lists all five keys.
+  employee ID, cost center, project numbers) and five small flags and
+  timestamps are in localStorage; the Privacy Policy lists all six keys.
   Nothing is written to a server or a third-party service.
 - **Exports are made on the device**: a PDF or CSV of a report, or a JSON
   backup of everything, generated in-browser and handed to the browser's
@@ -58,8 +58,8 @@ no such headers. So the generated service worker (`sw.js`, from
 `vite-plugin-pwa`) runs with no CSP at all. What it does is precache the app
 shell and cache the OCR and PDF engines from this app's own origin — but that
 is a property of the code as written, not something the browser enforces.
-fareleaf.com can send headers, but the worker's own policy is not set there
-yet either.
+fareleaf.com does not have this gap: its host sends `connect-src 'self'` as a
+response header with every file, the worker's script included.
 
 The other two workers are normally covered. tesseract.js starts the OCR
 worker from a `blob:` URL, and `src/pdfReceipt.ts` starts the PDF.js worker the

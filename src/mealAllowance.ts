@@ -1,5 +1,5 @@
 import type { Expense, Report } from './types'
-import { currencyOf, formatMoney, moneyDecimals, roundMoney } from './types'
+import { cardCharge, currencyOf, formatMoney, inUsd, moneyDecimals, roundMoney } from './types'
 
 /**
  * The part of an expense the employee pays. Before 1.13.0 a refund, typed as a
@@ -44,7 +44,7 @@ function usdRate(currency: string, rates: Report['exchangeRates']): number | nul
  *
  * With `allowanceCurrency` set, meals in any other currency are converted to
  * it with the report's own rates. A day that needs a rate nobody has entered
- * gets no figure.
+ * gets no figure. A meal with its own card charge counts as that charge.
  *
  * Without it (every report from before 1.31.0) the allowance is read as being
  * in whatever currency that day's meals are in, as it always was, so that an
@@ -69,7 +69,8 @@ export function foodBalanceForDate(
 
   const foreign = currencies.filter((c) => c !== currency)
   if (foreign.length > 0) {
-    const missingRates = [...foreign, currency].filter((c) => usdRate(c, rates) === null).sort()
+    const needed = foreign.filter((c) => meals.some((e) => currencyOf(e.currency) === c && cardCharge(e) === null))
+    const missingRates = [...needed, currency].filter((c) => usdRate(c, rates) === null).sort()
     if (missingRates.length > 0) return { ...none, missingRates }
   }
 
@@ -81,10 +82,20 @@ export function foodBalanceForDate(
   let used = 0
   for (const c of currencies) {
     const own = moneyDecimals(c)
-    const spent = meals
-      .filter((e) => currencyOf(e.currency) === c)
+    const inCurrency = meals.filter((e) => currencyOf(e.currency) === c)
+    // A meal already in the allowance's currency is not converted, so what the
+    // card was charged for it does not come into it.
+    const charged = c === currency ? [] : inCurrency.filter((e) => cardCharge(e) !== null)
+    const spent = inCurrency
+      .filter((e) => !charged.includes(e))
       .reduce((sum, e) => roundMoney(sum + roundMoney(businessAmount(e), own), own), 0)
-    used += c === currency ? spent : roundMoney((spent * usdRate(c, rates)!) / usdRate(currency, rates)!, decimals)
+    if (c === currency) used += spent
+    else if (spent !== 0) used += roundMoney((spent * usdRate(c, rates)!) / usdRate(currency, rates)!, decimals)
+    for (const e of charged) {
+      // The charge less the personal part of it, as the report's totals have it.
+      const usd = cardCharge(e)! - inUsd(e, personalPortion(e), rates)!
+      used += roundMoney(usd / usdRate(currency, rates)!, decimals)
+    }
     used = roundMoney(used, decimals)
   }
   const remaining = roundMoney(allowance - used, decimals)

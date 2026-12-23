@@ -400,6 +400,27 @@ describe('exportReportPdf', () => {
     expect(strings).toContain('No exchange rate set for EUR, so the total is given in each currency.')
   })
 
+  it('gives the card charge where there is one, and says which expenses have it', async () => {
+    const strings = await summaryOf(makeReport({ exchangeRates: { EUR: 1.08 } }), [
+      makeExpense({ imageId: undefined, currency: 'EUR', amount: 100, chargedUsd: 111.23 }),
+      makeExpense({ id: 'e2', imageId: undefined, currency: 'EUR', amount: 10 }),
+    ])
+    expect(strings).toContain('$111.23')
+    expect(strings).toContain('$10.80')
+    expect(strings.filter((s) => s === '$122.03')).toHaveLength(3)
+    expect(strings).toContain('Exchange rates entered by the employee: 1 EUR = 1.08 USD')
+    expect(strings).toContain('US dollar amount charged to the card, entered by the employee: expense 1')
+  })
+
+  it('shows the USD column with card charges and no exchange rate at all', async () => {
+    const strings = await summaryOf(makeReport(), [
+      makeExpense({ imageId: undefined, currency: 'EUR', amount: 100, chargedUsd: 111.23 }),
+    ])
+    expect(strings).toContain('IN USD')
+    expect(strings[strings.lastIndexOf('Business total') + 1]).toBe('$111.23')
+    expect(strings.join(' ')).not.toMatch(/exchange rate/i)
+  })
+
   it('carries the logo, the trip dates and page numbers', async () => {
     const strings = await summaryOf(makeReport({ startDate: '2026-07-18', endDate: '2026-07-20' }), [
       makeExpense({ imageId: undefined }),

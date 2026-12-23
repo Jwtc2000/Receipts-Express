@@ -1,6 +1,6 @@
 import type { jsPDF } from 'jspdf'
 import type { Report, Expense } from './types'
-import { currencyOf, formatMoney as formatLocalMoney, formatDate as formatLocalDate, dayLabel, dayNumbersByDate, isoDateOf, tripRange } from './types'
+import { cardCharge, currencyOf, formatMoney as formatLocalMoney, formatDate as formatLocalDate, dayLabel, dayNumbersByDate, isoDateOf, tripRange } from './types'
 import { getImage } from './db'
 import { blobToDataURL, imageDimensions } from './image'
 import { getProfile, profileSummaryLines } from './profile'
@@ -129,7 +129,7 @@ export async function exportReportPdf(report: Report, expenses: Expense[]): Prom
     partialUsd: raw.partialUsd && readable(raw.partialUsd),
   }
   const hasPersonal = totals.personal !== null
-  const hasForeign = totals.rates.length > 0 || totals.missingRates.length > 0
+  const hasForeign = totals.hasForeign
 
   // ---------- Summary page ----------
   doc.setFillColor(...GREEN)
@@ -306,13 +306,21 @@ export async function exportReportPdf(report: Report, expenses: Expense[]): Prom
   const notes: string[] = []
   const addNote = (note: string) => notes.push(...(doc.splitTextToSize(note, CONTENT_W - 28) as string[]))
   if (totals.partialUsd) {
-    addNote(`In US dollars without ${totals.missingRates.join(', ')}: ${totals.partialUsd}`)
+    addNote(`In US dollars without ${totals.leftOut.join(', ')}: ${totals.partialUsd}`)
   }
   if (totals.missingRates.length > 0) {
     addNote(`No exchange rate set for ${totals.missingRates.join(', ')}, so the total is given in each currency.`)
   }
   if (totals.rates.length > 0) {
     addNote(`Exchange rates entered by the employee: ${totals.rates.join(', ')}`)
+  }
+  // The number each has in the table, so an approver knows which to look for on
+  // the card statement and which went by a rate.
+  const chargedRows = expenses.flatMap((e, i) => (cardCharge(e) !== null ? [String(i + 1)] : []))
+  if (chargedRows.length > 0) {
+    addNote(
+      `US dollar amount charged to the card, entered by the employee: expense${chargedRows.length === 1 ? '' : 's'} ${chargedRows.join(', ')}`,
+    )
   }
   // A total in many currencies takes as many lines as it needs. Shrunk to one,
   // it ran over its own label and off the edge of the page.
@@ -438,7 +446,11 @@ export async function exportReportPdf(report: Report, expenses: Expense[]): Prom
       setType('normal', 9.5, MUTED)
       const isForeign = currencyOf(expense.currency) !== 'USD'
       const aside = [
-        isForeign ? (usdOf(expense) ?? 'No exchange rate') : null,
+        isForeign
+          ? cardCharge(expense) !== null
+            ? `${usdOf(expense)} charged to card`
+            : (usdOf(expense) ?? 'No exchange rate')
+          : null,
         personalPortion(expense) ? `${formatMoney(personalPortion(expense), expense.currency)} personal` : null,
       ]
         .filter(Boolean)

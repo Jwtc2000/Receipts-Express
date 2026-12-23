@@ -1,5 +1,5 @@
 import type { Expense, Report } from './types'
-import { currencyOf as code } from './types'
+import { cardCharge, currencyOf as code, usdTotal } from './types'
 
 /** Something an expense is missing that an expense system will usually ask for. */
 export type ExpenseIssue = 'no-receipt' | 'no-date' | 'no-amount' | 'no-rate'
@@ -23,7 +23,7 @@ export function expenseIssues(expense: Expense, report: Pick<Report, 'exchangeRa
   if (!expense.date) issues.push('no-date')
   if (expense.amount === 0) issues.push('no-amount')
   const currency = code(expense.currency)
-  if (currency !== 'USD' && !hasRate(report, currency)) issues.push('no-rate')
+  if (currency !== 'USD' && !hasRate(report, currency) && cardCharge(expense) === null) issues.push('no-rate')
   return issues
 }
 
@@ -54,7 +54,10 @@ export function reportIssueLines(
   if (n('no-receipt')) lines.push(some(n('no-receipt'), 'no receipt'))
   if (unrated.size) {
     const list = [...unrated].sort().join(', ')
-    lines.push(`${list} ${unrated.size === 1 ? 'has' : 'have'} no exchange rate, so the USD total leaves ${unrated.size === 1 ? 'it' : 'them'} out`)
+    const leftOut = usdTotal(expenses, report.exchangeRates).leftOut.join(', ')
+    // Named only when some of a currency's expenses have a card charge, and so are in the total.
+    const what = leftOut !== list ? `out ${leftOut}` : `${unrated.size === 1 ? 'it' : 'them'} out`
+    lines.push(`${list} ${unrated.size === 1 ? 'has' : 'have'} no exchange rate, so the USD total leaves ${what}`)
   }
   // A report from before 1.31.0: 60 is read as 60 of whatever a day's meals
   // are in, so a trip abroad may be measured against the wrong allowance.
