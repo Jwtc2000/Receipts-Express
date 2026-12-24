@@ -8,6 +8,15 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.45.0] - 2026-12-24
+
+### Changed
+- **Tidier travel icons in the header.** They are larger, redrawn with a soft
+  fill, and move along in one evenly spaced row in the space between the title
+  and the buttons. Before, they crossed in all directions, over each other and
+  behind the logo and the buttons. A suitcase joins them, and the holiday
+  icons move the same way.
+
 ## [1.44.0] - 2026-12-24
 
 ### Added
