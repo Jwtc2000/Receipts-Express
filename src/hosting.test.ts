@@ -1,14 +1,15 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { build } from 'vite'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-// The app is served at two addresses from two builds: fareleaf.com at the root
-// of its domain (wrangler.jsonc) and the original GitHub Pages address under
-// /Receipts-Express/. An install is recognised by its manifest id, so neither
-// id may change once people have installed from that address.
-describe('builds for the two addresses', () => {
+// The app is served from fareleaf.com, at the root of its domain
+// (wrangler.jsonc). It can also be built for a path, as it was at its first
+// address, /Receipts-Express/ on GitHub Pages; bringing that address back needs
+// the same id. An install is recognised by its manifest id, so neither may change.
+describe('builds for a domain and for a path', () => {
   let outDir = ''
 
   async function buildFor(basePath: string | undefined) {
@@ -41,11 +42,42 @@ describe('builds for the two addresses', () => {
     expect(image && existsSync(join(outDir, image))).toBe(true)
   }, 30_000)
 
-  it('GitHub Pages: the original id, and no Cloudflare files', async () => {
+  it('under a path: the original id, and no Cloudflare files', async () => {
     const manifest = await buildFor('/Receipts-Express/')
     expect(manifest.id).toBe('/Receipts-Express/')
     expect(manifest.start_url).toBe('/Receipts-Express/')
     expect(existsSync(join(outDir, '_headers'))).toBe(false)
     expect(existsSync(join(outDir, '_redirects'))).toBe(false)
   }, 30_000)
+})
+
+describe('the build for the old address', () => {
+  let outDir = ''
+  beforeAll(async () => {
+    outDir = mkdtempSync(join(tmpdir(), 'old-address-'))
+    vi.stubEnv('NODE_ENV', 'production')
+    await build({
+      configFile: fileURLToPath(new URL('../vite.old-address.config.ts', import.meta.url)),
+      logLevel: 'silent',
+      build: { outDir, emptyOutDir: true },
+    })
+  }, 30_000)
+  afterAll(() => {
+    vi.unstubAllEnvs()
+    rmSync(outDir, { recursive: true, force: true })
+  })
+
+  // Installed copies only ever look here for a new version.
+  it('has a worker at the address of the old one that the update banner can start', () => {
+    const sw = readFileSync(join(outDir, 'sw.js'), 'utf-8')
+    expect(sw).toContain('SKIP_WAITING')
+    expect(sw).not.toMatch(/addEventListener\('fetch'/)
+  })
+
+  it('answers every old link with the same page', () => {
+    const page = readFileSync(join(outDir, 'index.html'), 'utf-8')
+    expect(page).toContain('src="/Receipts-Express/assets/')
+    for (const copy of ['404.html', 'docs/privacy.html', 'docs/terms.html', 'docs/consumer-health-data.html', 'docs/pilot-deck.html'])
+      expect(readFileSync(join(outDir, copy), 'utf-8'), copy).toBe(page)
+  })
 })

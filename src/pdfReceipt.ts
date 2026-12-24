@@ -13,7 +13,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = WORKER_URL
  * script, and handed to PDF.js ready-made.
  *
  * A worker started directly from its own URL takes its Content-Security-
- * Policy from that script's HTTP headers, and GitHub Pages sends none, so the
+ * Policy from that script's HTTP headers, and some hosts send none, so the
  * PDF.js worker used to run with no policy at all. A blob: worker inherits the
  * policy of the page that made it, which is the app's <meta> CSP: the worker
  * gets the same limits as the page, including connect-src 'self'.

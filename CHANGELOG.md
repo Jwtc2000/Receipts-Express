@@ -8,6 +8,17 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.42.1] - 2026-12-23
+
+### Changed
+- **The original address now sends people to fareleaf.com.** An installed copy
+  from there shows "A new version is ready"; after Refresh, or the next time it
+  is opened, it goes to fareleaf.com. If reports are still saved at the original
+  address, that page stays open and offers a backup first. Nothing saved there
+  is deleted.
+- The privacy policy and the terms name fareleaf.com as the only address of the
+  app.
+
 ## [1.42.0] - 2026-12-23
 
 ### Added
