@@ -66,6 +66,11 @@
 html {
   height: 100%;
   background: var(--green-dark);
+  /* Safari on an iPhone enlarges some text on a wide page by its own guess,
+     which made one field's label bigger than the rest. The person's own text
+     size and zoom still work. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
