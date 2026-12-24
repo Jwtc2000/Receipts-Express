@@ -8,6 +8,13 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.42.2] - 2026-12-23
+
+### Fixed
+- The license and the third-party notices on fareleaf.com showed stray
+  characters in place of curly quotes and dashes. Both are now sent as UTF-8.
+  The files themselves have not changed.
+
 ## [1.42.1] - 2026-12-23
 
 ### Changed
