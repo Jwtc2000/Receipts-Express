@@ -8,6 +8,15 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.46.0] - 2026-12-24
+
+### Changed
+- **Wide screens show more at once.** On an iPhone Duo unfolded, or folded and
+  held sideways, the receipt and its details sit side by side. Unfolded and
+  held sideways, reports and a report's receipts are two to a row, and the app
+  uses the width it used to leave empty at the sides. Small tablets get the
+  same. A phone held upright looks as it did.
+
 ## [1.45.1] - 2026-12-24
 
 ### Fixed
