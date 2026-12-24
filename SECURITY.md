@@ -24,42 +24,31 @@ accordingly:
   the file goes next is up to the user, and a share target they pick
   (a cloud drive, an email app) may send it on.
 - **The sole network access this app makes is loading the app itself**
-  from its own address: fareleaf.com (hosted by Cloudflare) or the original
-  GitHub Pages address. No analytics, no telemetry, no third-party requests
-  of any kind.
+  from its own address, fareleaf.com (hosted by Cloudflare). No analytics,
+  no telemetry, no third-party requests of any kind.
 
 That last point is backed by more than a policy promise. The deployed app
 carries a [Content-Security-Policy](./vite.config.ts) that restricts
 fetch, XMLHttpRequest, WebSocket, EventSource and beacon requests to the
 app's own origin, and blocks form submissions to other origins. It is
-delivered in a `<meta>` tag, because GitHub Pages cannot send custom
-response headers, so it does not govern top-level navigation — a
+delivered in a `<meta>` tag, and does not govern top-level navigation — a
 compromised dependency could still navigate the page elsewhere. It is a
 strong control, not an absolute one.
 [`src/csp.test.ts`](./src/csp.test.ts) runs a real production build and
 asserts the policy is present in the output, so it cannot quietly go
 missing without the test suite failing.
 
-**Known limitation: no clickjacking defense at the GitHub Pages address.**
-The CSP is delivered via a `<meta>` tag, since GitHub Pages has no mechanism
-to send custom HTTP response headers. Per spec, `frame-ancestors` is
-ignored entirely when a CSP arrives via `<meta>` rather than a header — so
-this app cannot embed a working clickjacking defense as currently hosted,
-and nothing in `vite.config.ts` claims otherwise. Practical impact is low:
-the app has no login, session, or server-side action to trick a user into
-triggering from within an iframe — all data is local to the device. fareleaf.com
-does not have this gap: its host sends `frame-ancestors 'none'` as a
-response header (the `_headers` file written by `vite.config.ts`).
+**Clickjacking.** `frame-ancestors` is ignored when a CSP arrives in a
+`<meta>` tag, so the host sends it as a response header instead (the
+`_headers` file written by `vite.config.ts`). A copy hosted somewhere that
+cannot send headers does not have this protection.
 
-**Known limitation: the service worker is outside the CSP.** A worker
-loaded from its own URL gets its policy from the HTTP response headers of
-that script, not from the document that started it — and GitHub Pages sends
-no such headers. So the generated service worker (`sw.js`, from
-`vite-plugin-pwa`) runs with no CSP at all. What it does is precache the app
-shell and cache the OCR and PDF engines from this app's own origin — but that
-is a property of the code as written, not something the browser enforces.
-fareleaf.com does not have this gap: its host sends `connect-src 'self'` as a
-response header with every file, the worker's script included.
+**The service worker has its own policy.** A worker loaded from its own URL
+gets its policy from the HTTP response headers of that script, not from the
+document that started it. The host sends `connect-src 'self'` with every
+file, the script of the service worker (`sw.js`, from `vite-plugin-pwa`)
+included. A copy hosted somewhere that cannot send headers runs it with no
+CSP at all.
 
 The other two workers are normally covered. tesseract.js starts the OCR
 worker from a `blob:` URL, and `src/pdfReceipt.ts` starts the PDF.js worker the
@@ -78,17 +67,12 @@ The app uses no WebRTC, and the source check in `src/noNetwork.test.ts`
 fails the build if `RTCPeerConnection` or `WebTransport` appears in it (added
 in #84), so the protection is the test, not the browser.
 
-**Known limitation: the GitHub Pages address is shared with the account's
-other Pages sites.** GitHub Pages serves this app as a project site under the
-account's `github.io` host. Browser storage (IndexedDB,
-localStorage, the service-worker caches) belongs to the origin, not the
-path, so any other site this account publishes on GitHub Pages would run on
-the same origin and could read this app's data. The standing rule is
-therefore that no other Pages site is published from this account unless it
-meets the same bar as this one. fareleaf.com serves
-only this app, so it does not have this problem. A new origin starts with
-empty storage, so people move by making a backup at the old address and
-restoring it at the new one, and the old address has to stay up for that.
+**The first address.** The app used to be served from GitHub Pages, at
+jwtc2000.github.io/Receipts-Express. That address now has only a page that
+sends people to fareleaf.com. Reports someone saved there stay in their
+browser, and the page offers to back them up. Browser storage belongs to the
+origin, not the path, so any other GitHub Pages site of this account could
+read them. fareleaf.com serves only this app, so it does not have this problem.
 
 **Disclosure: two unused CDN URLs inside the vendored OCR worker.** The
 "never a CDN" claim above is about what the app does, not about every

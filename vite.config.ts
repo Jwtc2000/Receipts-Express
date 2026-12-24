@@ -27,8 +27,7 @@ const commitHash = (() => {
 
 // frame-ancestors would be the real clickjacking defense, but it's ignored
 // entirely when a CSP is delivered via <meta> rather than an HTTP header
-// (per spec) — and GitHub Pages, one of this app's two hosts, has no mechanism
-// to send custom response headers. The other, Cloudflare, does: see
+// (per spec) — so it is sent as a header instead, by Cloudflare: see
 // cloudflareFilesPlugin below. base-uri/form-action are included anyway since
 // they *are* meta-compatible and cost nothing for a single-page app with no
 // external forms; see SECURITY.md for the frame-ancestors gap itself.
@@ -169,7 +168,8 @@ function copyStaticDocsPlugin(): Plugin {
 }
 
 // The build served from the root of a domain is the one for fareleaf.com
-// (wrangler.jsonc); the GitHub Pages build sets BASE_PATH.
+// (wrangler.jsonc). BASE_PATH builds it for a path instead, such as a fork's
+// GitHub Pages site.
 const base = process.env.BASE_PATH ?? '/'
 
 // Two files Cloudflare reads and does not serve. The policy in the headers
@@ -202,8 +202,6 @@ function cloudflareFilesPlugin(): Plugin {
 }
 
 export default defineConfig({
-  // GitHub Pages serves a project site from /<repo>/ — the deploy workflow
-  // sets BASE_PATH from the repo name; local dev/build stays at the root.
   base,
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
@@ -242,8 +240,8 @@ export default defineConfig({
         // has; edit it and every existing installation stops matching, so an
         // update lands as a second, separate app sitting beside the first.
         // It is resolved against the manifest's own origin, so each address
-        // has its own: the GitHub Pages one is the project path it has always
-        // used, and fareleaf.com is the root of its domain.
+        // has its own: fareleaf.com is the root of its domain, and a build for
+        // a path keeps the id the app had at its first address.
         id: base === '/' ? '/' : '/Receipts-Express/',
         categories: ['finance', 'productivity', 'utilities'],
         theme_color: '#14532d',

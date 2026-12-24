@@ -26,7 +26,7 @@ function repoFiles(): string[] {
       stdio: ['ignore', 'pipe', 'ignore'],
     }).split('\0')
   } catch {
-    const skip = /^(node_modules|dist|coverage|\.git|public\/(tesseract|pdfjs|fonts))(\/|$)/
+    const skip = /^(node_modules|dist|dist-old-address|coverage|\.git|public\/(tesseract|pdfjs|fonts))(\/|$)/
     const walk = (dir: string): string[] =>
       readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
         const path = dir ? `${dir}/${entry.name}` : entry.name

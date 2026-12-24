@@ -66,7 +66,9 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npm run build
+      # Not the app: the page that sends people from its first address to
+      # fareleaf.com, which Cloudflare builds and serves (wrangler.jsonc).
+      - run: npm run build:old-address
         env:
           # Derived from the repo name so the base path stays correct if the
           # repository is renamed (GitHub Pages serves project sites at /<repo>/).
@@ -76,7 +78,7 @@ jobs:
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         with:
-          path: dist
+          path: dist-old-address
 
   deploy:
     needs: build
