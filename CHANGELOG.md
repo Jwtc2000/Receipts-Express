@@ -8,6 +8,171 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.45.1] - 2026-12-24
+
+### Fixed
+- On an iPhone, the Date field ran under the Time field, and Time ran past the
+  edge of the screen, so the page could be pushed sideways and a green strip
+  showed beside it. Both now line up with the other fields. The trip dates of a
+  report had the same fault.
+
+## [1.45.0] - 2026-12-24
+
+### Changed
+- **Tidier travel icons in the header.** They are larger, redrawn with a soft
+  fill, and move along in one evenly spaced row in the space between the title
+  and the buttons. Before, they crossed in all directions, over each other and
+  behind the logo and the buttons. A suitcase joins them, and the holiday
+  icons move the same way.
+
+## [1.44.0] - 2026-12-24
+
+### Added
+- **A gentle weekly nudge to back up.** Once a week, if you've added expenses
+  since your last backup, the Backup card moves to the top of the home screen
+  and asks. This includes the Home Screen app, which had no reminder at the top
+  of the screen. "Not now" puts it away for a week. If you've never made a
+  backup, it first asks a week after your first expense.
+
+### Changed
+- The Backup card at the end of the home screen no longer turns orange, and it
+  stays there after "Not now", with Restore on it, instead of disappearing.
+- In a Safari tab, the reminder about Safari clearing saved data is unchanged.
+
+## [1.43.1] - 2026-12-24
+
+### Fixed
+- The license and the third-party notices on fareleaf.com showed stray
+  characters in place of curly quotes and dashes. Both are now sent as UTF-8.
+  The files themselves have not changed.
+
+## [1.43.0] - 2026-12-24
+
+### Added
+- **Send feedback.** A link in the menu, and on the screen shown after an error,
+  opens an email to feedback@fareleaf.com in your own mail app, with the app's
+  version in the subject. The app itself still sends nothing.
+
+### Changed
+- The privacy policy names that address and says what happens to an email sent
+  to it.
+
+## [1.42.1] - 2026-12-23
+
+### Changed
+- **The original address now sends people to fareleaf.com.** An installed copy
+  from there shows "A new version is ready"; after Refresh, or the next time it
+  is opened, it goes to fareleaf.com. If reports are still saved at the original
+  address, that page stays open and offers a backup first. Nothing saved there
+  is deleted.
+- The privacy policy and the terms name fareleaf.com as the only address of the
+  app.
+
+## [1.42.0] - 2026-12-23
+
+### Added
+- **A receipt you haven't saved yet survives the app closing.** Its photo and
+  details are kept on the device while you enter them. After a reload they come
+  back by themselves, and after the app was closed the home screen offers
+  Continue or Discard. The copy is deleted once the receipt is saved or
+  discarded, and is never in a report, an export or a backup.
+
+### Changed
+- The privacy policy describes where that copy is kept.
+
+## [1.41.0] - 2026-12-23
+
+### Added
+- **A receipt from a new place gets a category.** The app looks at the merchant's
+  name and the words on the receipt, on the device, and picks Meals, Travel,
+  Lodging, Transport, Supplies or Entertainment when it is clear. Before, every
+  new place was "Other", so its meals did not count towards the daily allowance.
+  A receipt that isn't clear stays "Other", a category you used before at the
+  same place still comes first, and saved expenses don't change.
+
+### Changed
+- The privacy policy says the receipt's text is also used to suggest a category.
+
+## [1.40.0] - 2026-12-23
+
+### Added
+- **The app gets its text reader ready before the first scan.** It downloads in
+  the background soon after the terms are accepted, so the first scan is quick
+  and works offline. A device set to save data still downloads it at the first
+  scan.
+- On an iPhone or iPad, the empty first screen in Safari shows how to add the app
+  to the Home Screen before the first receipt. Receipts scanned in Safari don't
+  move over by themselves.
+
+### Fixed
+- **Scanning offline works after a first visit.** The text reader used on that
+  visit was not kept, so a scan without a connection failed the next time.
+- A scan that fails because the text reader could not be downloaded says so and
+  offers to try again. It used to blame the receipt.
+- The first scan says it is getting ready while the reader downloads, instead of
+  staying at 0%.
+
+### Changed
+- The terms and the privacy policy say when the text reader is downloaded. The
+  app asks everyone to agree to them again.
+
+## [1.39.0] - 2026-12-23
+
+### Changed
+- **Back closes what is open first.** With a menu, the export choices or a
+  full-size receipt open, Back closes that and stays on the screen. It used to
+  leave the screen, and on the home screen it left the app.
+
+## [1.38.0] - 2026-12-23
+
+### Added
+- **Rotate a receipt photo.** A sideways or upside-down photo that carries no
+  record of which way it was held could not be read. **Rotate**, beside Retake,
+  turns it and reads it again. When nothing was read, the message says to try it.
+
+## [1.37.0] - 2026-12-23
+
+### Added
+- **Expenses that disappeared can be brought back.** Before 1.33.2, an expense
+  saved into a report that another tab had just deleted was stored but never
+  shown. If there are any on this device, the home screen says how many and puts
+  them in a new report, "Recovered expenses". It names any whose photo is gone.
+- **A damaged backup restores as much as can be read.** A file that was cut off,
+  or had one bad record, was refused whole. The restore prompt now says how many
+  reports and expenses can be brought back and what is lost, before anything is
+  written, and says it again afterwards. An expense already on this device is
+  left alone if the file has lost its photo. Sound backups restore as before.
+
+## [1.36.0] - 2026-12-23
+
+### Added
+- **The PDF prints Chinese, Japanese, Korean, Arabic, Hebrew, Russian, Thai,
+  Hindi and emoji.** They came out as "?". Each line with such a character is
+  drawn with the device's own fonts and placed in the PDF as a small sharp
+  picture, with its words behind it so they can be searched and copied. Nothing
+  is downloaded, it works offline, and a report without such text is the same as
+  before. A line adds about 10 KB to the file. A language the device has no font
+  for shows as empty boxes, as it does on its screen.
+
+### Changed
+- On a phone set to a language that writes currencies in its own letters, the
+  PDF shows the currency code ("185.50 AED") and ordinary digits.
+
+## [1.35.0] - 2026-12-23
+
+### Added
+- **The exact amount your card was charged.** An expense in another currency has
+  a new optional field, "Card charge in USD". Copy the amount from your card
+  statement and the app uses it for that expense instead of the report's
+  exchange rate: in the totals, the meal allowance, the PDF and the CSV. A
+  personal part takes the same share of the charge. The PDF says which expenses
+  used a card charge. Left blank, the exchange rate applies as before.
+- **US dollar amounts in the CSV.** Two new columns at the end, "Amount in USD"
+  and "Personal Amount in USD", give the figures the PDF's totals are made of.
+  They are blank for an expense with no card charge and no exchange rate. The
+  other columns keep their places.
+- Search finds an expense by what the card was charged.
+
 ## [1.34.6] - 2026-12-22
 
 ### Security

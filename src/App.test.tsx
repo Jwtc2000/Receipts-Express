@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { resetFakeIndexedDB } from './test/idb-reset'
 import { SAMPLE_EXPENSES, SAMPLE_REPORT } from './test/sampleReport'
 
@@ -41,6 +41,9 @@ function tapAgainOnceDeleted(button: HTMLElement, store: string) {
 
 /** The browser's Back, and the popstate it fires once it has moved. */
 async function browserBack() {
+  // A menu is on the screen a moment before its history entry is made. A Back
+  // in between is cancelled by that entry, and its popstate never comes.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
   await act(async () => {
     window.history.back()
     await new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
@@ -105,6 +108,89 @@ describe('Back and the address bar', () => {
     expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/^Discard this expense/))
     expect(screen.getByLabelText('Amount')).toHaveValue(12)
     expect(window.location.hash).toBe(`#/report/${SAMPLE_REPORT.id}/new`)
+  })
+})
+
+describe('Back over something open on the screen', () => {
+  const openReport = async () => {
+    await renderApp()
+    fireEvent.click(await screen.findByText(SAMPLE_REPORT.name))
+    await screen.findByRole('heading', { level: 1, name: /Sample regional visit/ })
+  }
+  const settle = () => act(() => new Promise((r) => setTimeout(r, 50)))
+
+  // On the home screen it left the app altogether.
+  it('closes the menu on the home screen and stays there', async () => {
+    vi.stubGlobal('__APP_VERSION__', '1.0.0')
+    vi.stubGlobal('__COMMIT_HASH__', 'test')
+    await renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Menu' }))
+    await screen.findByRole('dialog', { name: 'Menu' })
+    await browserBack()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull())
+    expect(window.location.hash).toBe('#/')
+    expect(screen.getByText(SAMPLE_REPORT.name)).toBeInTheDocument()
+  })
+
+  it("closes the report's menu first, and leaves the report on the next one", async () => {
+    await openReport()
+    fireEvent.click(screen.getByRole('button', { name: 'Report menu' }))
+    await screen.findByRole('dialog', { name: 'Report Menu' })
+    await browserBack()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Report Menu' })).toBeNull())
+    expect(window.location.hash).toBe(`#/report/${SAMPLE_REPORT.id}`)
+    await browserBack()
+    expect(await screen.findByRole('button', { name: /scan receipt/i })).toBeInTheDocument()
+  })
+
+  it('needs one Back, not two, once the menu was closed by its own button', async () => {
+    await openReport()
+    for (let i = 0; i < 2; i++) {
+      fireEvent.click(screen.getByRole('button', { name: 'Report menu' }))
+      const menu = await screen.findByRole('dialog', { name: 'Report Menu' })
+      fireEvent.click(within(menu).getByRole('button', { name: /close/i }))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Report Menu' })).toBeNull())
+    }
+    await browserBack()
+    expect(await screen.findByRole('button', { name: /scan receipt/i })).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/')
+  })
+
+  it('leaves no trace of a menu on the way to the next screen and back', async () => {
+    await openReport()
+    fireEvent.click(screen.getByRole('button', { name: 'Report menu' }))
+    const menu = await screen.findByRole('dialog', { name: 'Report Menu' })
+    fireEvent.click(within(menu).getByRole('button', { name: /close/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /add expense/i }))
+    await screen.findByLabelText('Amount')
+    await browserBack()
+    await screen.findByRole('heading', { level: 1, name: /Sample regional visit/ })
+    await browserBack()
+    expect(await screen.findByRole('button', { name: /scan receipt/i })).toBeInTheDocument()
+  })
+
+  it('goes home after Delete report in its menu, with nothing of the report behind it', async () => {
+    window.history.replaceState(null, '', `/#/report/${SAMPLE_REPORT.id}`)
+    await renderApp()
+    await screen.findByRole('heading', { level: 1, name: /Sample regional visit/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Report menu' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete report' }))
+    expect(await screen.findByRole('button', { name: /scan receipt/i })).toBeInTheDocument()
+    await settle()
+    expect(window.location.hash).toBe('#/')
+  })
+
+  it('keeps the menu open over a trip date that cannot be saved, and asks again next time', async () => {
+    await openReport()
+    fireEvent.click(screen.getByRole('button', { name: 'Report menu' }))
+    const menu = await screen.findByRole('dialog', { name: 'Report Menu' })
+    fireEvent.change(within(menu).getAllByLabelText(/start|from/i)[0], { target: { value: '0026-07-01' } })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await browserBack()
+    await browserBack()
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('dialog', { name: 'Report Menu' })).toBeInTheDocument()
+    expect(window.location.hash).toBe(`#/report/${SAMPLE_REPORT.id}`)
   })
 })
 
@@ -305,6 +391,10 @@ describe('Leaving a screen part-way through something', () => {
     await screen.findByRole('heading', { level: 1, name: /Sample regional visit/ })
     fireEvent.click(screen.getByRole('button', { name: 'Report menu' }))
     const allowance = await screen.findByLabelText('Daily meal allowance')
+    // Opening the drawer moves focus into it just after it is drawn. Wait for
+    // that, or it can take the focus back from the field.
+    const drawer = screen.getByRole('dialog')
+    await waitFor(() => expect(drawer).toContainElement(document.activeElement as HTMLElement))
     allowance.focus()
     fireEvent.change(allowance, { target: { value: '91' } })
     await browserBack()
@@ -323,6 +413,8 @@ describe('Leaving a screen part-way through something', () => {
     await fill('12')
     fireEvent.click(screen.getByRole('button', { name: /^save expense$/i }))
     await screen.findByRole('button', { name: 'Open' })
+    // The toast can show while the saved receipt is still on the screen.
+    await waitFor(() => expect(screen.queryByLabelText('Amount')).toBeNull())
     window.location.hash = '#/new'
     await fill('34')
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
@@ -358,5 +450,49 @@ describe('Leaving a screen part-way through something', () => {
       delete doc.startViewTransition
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe('A new receipt that was not saved', () => {
+  const fill = async () => {
+    fireEvent.change(await screen.findByLabelText('Amount'), { target: { value: '12.50' } })
+    fireEvent.change(screen.getByLabelText('Merchant'), { target: { value: 'Sample Cafe' } })
+    const { listDrafts } = await import('./draftStore')
+    await waitFor(async () => expect((await listDrafts())[0]?.fields.merchant).toBe('Sample Cafe'))
+  }
+
+  it('is offered on the home screen after the app closed, and comes back whole', async () => {
+    window.history.replaceState(null, '', '/#/new')
+    const db = await renderApp()
+    await fill()
+    // Closed by the phone: no Back, no question.
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    const { default: App } = await import('./App')
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }))
+    await screen.findByText(/hadn't saved/)
+    expect(screen.getByLabelText('Amount')).toHaveValue(12.5)
+    fireEvent.click(screen.getByRole('button', { name: /^save expense$/i }))
+    await screen.findByText(/^Added to/)
+    expect((await db.listAllExpenses()).filter((e) => e.merchant === 'Sample Cafe')).toHaveLength(1)
+    const { listDrafts } = await import('./draftStore')
+    expect(await listDrafts()).toEqual([])
+  })
+
+  it('comes back by itself after a reload, and is let go when discarded', async () => {
+    window.history.replaceState(null, '', '/#/new')
+    await renderApp()
+    await fill()
+    cleanup()
+    const { default: App } = await import('./App')
+    render(<App />)
+    await screen.findByText(/hadn't saved/)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('button', { name: /scan receipt/i })
+    const { listDrafts } = await import('./draftStore')
+    await waitFor(async () => expect(await listDrafts()).toEqual([]))
+    expect(screen.queryByText('Unsaved receipt')).toBeNull()
   })
 })

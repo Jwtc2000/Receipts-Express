@@ -101,6 +101,86 @@ describe('the report list', () => {
   })
 })
 
+describe('expenses stored without a report', () => {
+  const hidden = SAMPLE_EXPENSES.slice(0, 2).map((e) => ({ ...e, reportId: 'deleted-elsewhere' }))
+  // The images can't be stored under jsdom, so an expense that names one has lost it.
+  const withoutPhotos = hidden.map(({ imageId: _i, extraImageIds: _x, ...e }) => e)
+
+  it('says nothing when there are none', async () => {
+    await renderList({ reports: [SAMPLE_REPORT], expenses: SAMPLE_EXPENSES })
+    expect(screen.queryByText(/hidden expense/i)).toBeNull()
+  })
+
+  it('offers them even with no reports, and brings them back in a new one', async () => {
+    const { db } = await renderList({ expenses: withoutPhotos })
+    expect(screen.getByText('2 hidden expenses found')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Bring them back' }))
+    await screen.findByText('Brought back 2 expenses, in a new report called "Recovered expenses".')
+    expect(screen.getByRole('button', { name: /^Recovered expenses/ })).toHaveTextContent('2 expenses')
+    const [report] = await db.listReports()
+    expect(await db.listExpenses(report.id)).toHaveLength(2)
+    expect(await db.listHiddenExpenses()).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    expect(screen.queryByText(/hidden expense/i)).toBeNull()
+  })
+
+  it('names the one whose photo is gone', async () => {
+    await renderList({ expenses: [withoutPhotos[0], { ...withoutPhotos[1], title: 'Example dinner', imageId: 'gone' }] })
+    fireEvent.click(screen.getByRole('button', { name: 'Bring them back' }))
+    await screen.findByText(/1 of them has lost a receipt photo .*: Example dinner\. Photograph that receipt again/)
+  })
+
+  it('leaves everything as it was when it fails', async () => {
+    const { db } = await renderList({ expenses: withoutPhotos })
+    vi.spyOn(db, 'recoverHiddenExpenses').mockRejectedValueOnce(new Error('no'))
+    fireEvent.click(screen.getByRole('button', { name: 'Bring them back' }))
+    await screen.findByText(/Couldn't bring them back. Nothing was changed/)
+    expect(screen.getByRole('button', { name: 'Bring them back' })).toBeEnabled()
+  })
+
+  it('makes one report from two taps', async () => {
+    const { db } = await renderList({ expenses: withoutPhotos })
+    const { makeRecoveredReport } = await import('../filing')
+    const both = await Promise.all([1, 2].map(() => db.recoverHiddenExpenses(makeRecoveredReport())))
+    expect(both.map((b) => b.moved.length).sort()).toEqual([0, 2])
+    expect(await db.listReports()).toHaveLength(1)
+  })
+})
+
+describe('restoring a damaged backup', () => {
+  const whole = JSON.stringify({
+    app: 'receipts-express',
+    version: 1,
+    exportedAt: '2026-12-20T10:00:00.000Z',
+    reports: [SAMPLE_REPORT],
+    expenses: SAMPLE_EXPENSES.map(({ imageId: _i, extraImageIds: _x, ...e }) => e),
+    images: [],
+  })
+
+  it('offers what can be read, says what is lost, and says it again afterwards', async () => {
+    const { db, container } = await renderList()
+    const cut = whole.slice(0, whole.indexOf(`"id":"${SAMPLE_EXPENSES[3].id}"`) + 20)
+    fireEvent.change(restoreInput(container), { target: { files: [new File([cut], 'backup.json')] } })
+    const sheet = await screen.findByRole('dialog', { name: 'Restore what can be read?' })
+    expect(sheet).toHaveTextContent('This file is damaged. 1 report and 3 expenses can be brought back from it.')
+    expect(sheet).toHaveTextContent('The file stops partway through its expenses')
+    expect(await db.listReports()).toEqual([])
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Restore' }))
+    await waitFor(() =>
+      expect(backupNote()).toHaveTextContent(
+        'Restored 1 report, 3 expenses from a damaged file. Not recovered: anything after the point where the file stops and any profile it held. Check the amounts against your receipts, and keep the file.',
+      ),
+    )
+    expect(await db.listExpenses(SAMPLE_REPORT.id)).toHaveLength(3)
+  })
+
+  it('says what is wrong with the file when nothing in it can be read', async () => {
+    const { container } = await renderList()
+    fireEvent.change(restoreInput(container), { target: { files: [new File([whole.slice(0, 90)], 'backup.json')] } })
+    await waitFor(() => expect(backupNote()).toHaveTextContent("Couldn't restore: That file isn't valid JSON"))
+  })
+})
+
 describe('creating a report', () => {
   async function startNewReport() {
     fireEvent.click(screen.getByRole('button', { name: /new report/i }))
@@ -186,11 +266,97 @@ describe('backing up', () => {
     await waitFor(() => expect(backupNote()).toHaveTextContent('Backup failed — try again'))
   })
 
-  it('warns when there is data and no backup, and "Not now" puts the warning off', async () => {
+  it('offers a backup at the end of the list without asking for one when there is none', async () => {
     await renderList({ reports: [SAMPLE_REPORT], expenses: SAMPLE_EXPENSES })
-    expect(screen.getByRole('heading', { name: 'Back up your receipts' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Backup' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument()
+  })
+})
+
+describe('the weekly backup nudge', () => {
+  const DAY = 24 * 60 * 60 * 1000
+  const ago = (days: number) => Date.now() - days * DAY
+  const ASK = 'Time for a weekly backup?'
+  const added = (...days: number[]) => days.map((d, i) => ({ ...SAMPLE_EXPENSES[i], createdAt: ago(d) }))
+  const asks = () => screen.queryByRole('heading', { name: ASK }) !== null
+  const list = (...days: number[]) => renderList({ reports: [SAMPLE_REPORT], expenses: added(...days) })
+
+  function browser({ vendor = 'Apple Computer, Inc.', installed = true } = {}) {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: installed && q === '(display-mode: standalone)' }))
+    vi.spyOn(navigator, 'vendor', 'get').mockReturnValue(vendor)
+  }
+
+  beforeEach(() => browser())
+  afterEach(() => vi.stubGlobal('matchMedia', undefined))
+
+  it.each([
+    ['the iPhone Home Screen app', {}],
+    ['a Chrome tab', { vendor: 'Google Inc.', installed: false }],
+  ])('asks above the reports in %s, counting what is new', async (_name, env) => {
+    browser(env)
+    localStorage.setItem('br.lastBackupAt', String(ago(8)))
+    await list(20, 3, 2)
+    const heading = screen.getByRole('heading', { name: ASK })
+    expect(heading.closest('section')).toHaveTextContent('2 expenses added since your last backup on')
+    const report = screen.getByText(SAMPLE_REPORT.name)
+    expect(heading.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Back up now' })).toHaveLength(1)
+  })
+
+  it('leaves a Safari tab to the reminder above the app', async () => {
+    browser({ installed: false })
+    await list(20)
+    expect(asks()).toBe(false)
+  })
+
+  it.each([
+    ['the last backup is under a week old', 6, [20, 1]],
+    ['nothing was added since the last backup', 30, [40, 31]],
+    ['there is no backup, but the first expense is under a week old', null, [6, 1]],
+  ])('does not ask when %s', async (_name, backup, days) => {
+    if (backup !== null) localStorage.setItem('br.lastBackupAt', String(ago(backup)))
+    await list(...days)
+    expect(asks()).toBe(false)
+    expect(screen.getByRole('button', { name: 'Back up now' })).toBeInTheDocument()
+  })
+
+  it('asks a week after the first expense when there is no backup', async () => {
+    await list(8, 1)
+    expect(screen.getByRole('heading', { name: ASK }).closest('section')).toHaveTextContent('No backup yet.')
+  })
+
+  it('stays away for a week after "Not now", with the card back in its usual place', async () => {
+    await list(20)
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
-    expect(screen.queryByRole('heading', { name: 'Back up your receipts' })).toBeNull()
+    expect(asks()).toBe(false)
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument()
+
+    cleanup()
+    localStorage.setItem('br.backupWarningDismissedAt', String(ago(6)))
+    await list(20)
+    expect(asks()).toBe(false)
+
+    cleanup()
+    localStorage.setItem('br.backupWarningDismissedAt', String(ago(8)))
+    await list(20)
+    expect(asks()).toBe(true)
+  })
+
+  it('stops asking once backed up, and says what happened in the same place', async () => {
+    await list(20)
+    fireEvent.click(screen.getByRole('button', { name: 'Back up now' }))
+    await waitFor(() => expect(backupNote()).toHaveTextContent('Backup file created — check it saved'))
+    expect(asks()).toBe(false)
+    expect(backupNote().closest('section')).toHaveClass('nudge')
+  })
+
+  it('asks when an app left open for a week is opened again', async () => {
+    localStorage.setItem('br.lastBackupAt', String(ago(6)))
+    await list(20, 1)
+    expect(asks()).toBe(false)
+    localStorage.setItem('br.lastBackupAt', String(ago(8)))
+    fireEvent(document, new Event('visibilitychange'))
+    expect(asks()).toBe(true)
   })
 })
 

@@ -251,7 +251,7 @@
   <header class="page-header">
     <p class="eyebrow">Fareleaf</p>
     <h1>Privacy Policy</h1>
-    <p class="dates">Effective 8 August 2026 · Last updated 22 December 2026 (revision 3)</p>
+    <p class="dates">Effective 8 August 2026 · Last updated 23 December 2026</p>
     <p class="header-return"><a class="back-to-app" href="../">← Back to Fareleaf</a></p>
   </header>
 
@@ -273,7 +273,7 @@
       <h2><span class="num">1.</span>What this policy covers</h2>
       <p>
         This policy covers the Fareleaf web app (formerly Receipts Express), an installable Progressive Web App
-        served at fareleaf.com and, at its original address, from GitHub Pages. It is provided by <strong>Jordan Campbell</strong> ("the
+        served at fareleaf.com. It is provided by <strong>Jordan Campbell</strong> ("the
         author"), an individual resident in the State of Washington, United States. It is an
         independent personal project, not a service operated by or on behalf of any employer
         or organization.
@@ -297,8 +297,8 @@
         transmitted anywhere.
       </p>
       <p class="muted">
-        The app creates three IndexedDB databases and six local storage values, and every one
-        of them is described below. Only the first database holds anything of yours; the other
+        The app creates four IndexedDB databases and six local storage values, and every one
+        of them is described below. Only the first two databases hold anything of yours; the other
         two hold the app's own cache bookkeeping and the text recognition model.
       </p>
 
@@ -318,7 +318,7 @@
             </tr>
             <tr>
               <td><code>expenses</code></td>
-              <td>Title, merchant, amount, currency, date, category, your notes, personal-portion amount, and ordering position.</td>
+              <td>Title, merchant, amount, currency, date, category, your notes, personal-portion amount, the US dollar amount your card was charged where you entered one, and ordering position.</td>
             </tr>
             <tr>
               <td><code>images</code></td>
@@ -327,6 +327,12 @@
           </tbody>
         </table>
       </div>
+      <p>
+        A second database, <code>fareleaf-unsaved</code>, holds a new receipt while you are
+        entering it: its photo and the details so far. If the app closes or reloads before you
+        save, the app offers it back. It is deleted when you save the receipt or
+        discard it, and it is never part of a report, an export, or a backup file.
+      </p>
 
       <h3>Browser local storage</h3>
       <p>Six small values, and nothing else:</p>
@@ -342,8 +348,10 @@
       <p>
         The app's service worker keeps a copy of the app's own files so it can run without a
         connection. The code and icons are stored when you install the app. The text
-        recognition and PDF engines are too large to store at install, so each is stored the
-        first time you use it; these policy pages are stored the first time you open them. No
+        recognition and PDF engines are too large to store at install. Text recognition is
+        stored soon after you accept the terms, or at your first scan if that comes first or
+        your device is set to save data. The PDF engine is stored the first time you use it;
+        these policy pages are stored the first time you open them. No
         receipt data is stored there.
       </p>
 
@@ -360,8 +368,8 @@
 
       <h3>Text recognition language database</h3>
       <p>
-        The first time a receipt needs text recognition (a photo, or a PDF without text of its
-        own), the text recognition engine fetches its English
+        Soon after you accept the terms, or the first time a receipt needs text recognition (a
+        photo, or a PDF without text of its own), the text recognition engine fetches its English
         language data from this app's own address, unpacks it, and stores it in a third
         IndexedDB database so that later scans do not have to fetch it again. The stored copy
         is roughly 5&nbsp;MB and sits under a single entry whose key ends in
@@ -370,8 +378,7 @@
         library and takes that library's default names rather than anything this app chose, so
         the database is called <code>keyval-store</code> and its one collection
         <code>keyval</code>. It holds the recognition model and nothing else: no receipt data,
-        no transcribed text, and nothing about you. It does not exist until text recognition
-        first runs, which is why a fresh install shows only the other two.
+        no transcribed text, and nothing about you. It does not exist until text recognition has been fetched.
       </p>
     </section>
 
@@ -385,7 +392,7 @@
         <li><strong>No tracking identifiers.</strong> No device ID, advertising ID, session ID, or fingerprinting. Records get random IDs purely so the local database can reference them.</li>
         <li><strong>No location data.</strong> The app never requests geolocation.</li>
         <li><strong>No payments.</strong> There is no purchase, subscription, or billing of any kind.</li>
-        <li><strong>No full receipt transcript.</strong> The app reads the whole receipt, with text recognition or from the text a PDF already carries, in order to find the merchant, date, and total, but only those three values are passed to the form for you to review. The full text is discarded as soon as they are found and is never saved.</li>
+        <li><strong>No full receipt transcript.</strong> The app reads the whole receipt, with text recognition or from the text a PDF already carries, in order to find the merchant, date, and total, and to suggest a category. Only those values are passed to the form for you to review. The full text is discarded as soon as they are found and is never saved.</li>
       </ul>
     </section>
 
@@ -435,9 +442,9 @@
     <section>
       <h2><span class="num">6.</span>The one network interaction: loading the app</h2>
       <p>
-        The app has two addresses, each with its own host. fareleaf.com is hosted by
-        <strong>Cloudflare</strong>; the original address, jwtc2000.github.io/Receipts-Express,
-        is hosted on <strong>GitHub Pages</strong>. When you open or update the app, your
+        The app is served from fareleaf.com, hosted by <strong>Cloudflare</strong>. Its original
+        address, jwtc2000.github.io/Receipts-Express, is hosted on <strong>GitHub Pages</strong>
+        and now only sends you to fareleaf.com. When you open or update the app, your
         browser fetches its files from the host of the address you use, and that host — like
         any web host — necessarily sees the ordinary details of the request: your IP address,
         your browser's user agent, and the time. That handling is governed by
@@ -449,10 +456,11 @@
         <strong>That host is the only third party involved, and it only ever sees a request for the
         app itself — never your receipts.</strong> Most of the app works offline once it is
         installed: the screens, your stored reports, and exporting them. The text recognition and
-        PDF engines are the exception. They are too large to store at install, so your first
-        scan and your first PDF receipt each need a connection to fetch the engine — again from
-        the same host, and again a request for the app's own files, not for your data. After
-        each has run once, it works offline too.
+        PDF engines are the exception. They are too large to store at install, so
+        each needs a connection once: text recognition is fetched in the background soon after
+        you accept the terms, and the PDF engine with your first PDF receipt — again from
+        the same host, and again a request for the app's own files, not for your data. Once
+        fetched, each works offline too.
       </p>
       <p>
         Your browser helps hold that boundary rather than leaving it to a promise. The deployed
@@ -464,9 +472,8 @@
       </p>
       <p>
         <strong>What it does not do.</strong> The policy is delivered in a <code>&lt;meta&gt;</code>
-        tag, because GitHub Pages cannot send custom response headers, so it does not govern
-        top-level navigation — a compromised dependency could still navigate the page
-        elsewhere. A <code>&lt;meta&gt;</code> policy also reaches only the document that carries
+        tag, and does not govern top-level navigation — a compromised dependency could still
+        navigate the page elsewhere. A <code>&lt;meta&gt;</code> policy also reaches only the document that carries
         it, so each document needs its own. The app's document has one, and the standalone pages
         under <code>docs/</code>, including this one, now carry one too: the build derives a
         policy per page from the same source as the app's and injects it as the page is copied,
@@ -539,12 +546,12 @@
       </p>
       <p>
         That sandbox is scoped to a web address, not to an app: anything else served from the
-        same address shares this storage and can read it. GitHub Pages puts every project of an
-        account at one address, each under its own path, so another page published there is a
-        neighbour of this app's data rather than a stranger to it. The path does not separate
-        them — only a different address would. fareleaf.com is such an address, and serves only
-        this app. It also means the two addresses do not share data: receipts saved at one do
-        not appear at the other unless you move them with a backup file.
+        same address shares this storage and can read it. fareleaf.com serves only this
+        app. The app's original address was on GitHub Pages, which puts every project of an
+        account at one address, so another page published there could read receipts still saved
+        there. Those stay in your browser until you clear them, and do not appear at
+        fareleaf.com by themselves: open the original address to back them up, then restore the
+        file at fareleaf.com.
       </p>
       <p>
         Anyone with access to your unlocked device and browser profile can open the app and
@@ -646,9 +653,12 @@
       <p>
         Fareleaf is published by <strong>Jordan Campbell</strong>, an individual
         resident in the State of Washington, United States, as an independent personal project.
-        The project's GitHub repository is the contact channel for this policy; there is no
-        mailing address and no inbox, because the project collects no contact details of its
-        own and holds none of yours. Questions are best raised as an issue:
+        You can write to <a href="mailto:feedback@fareleaf.com">feedback@fareleaf.com</a>, which
+        the app's "Send feedback" link also opens. That link starts an email in your own mail
+        app with the app's version in the subject; the app itself sends nothing. If you send
+        it, the author receives your email address and whatever you wrote or attached, and uses
+        them only to answer you and to fix the app. You can ask for the email to be deleted.
+        Questions can also be raised as an issue, which is public:
       </p>
       <p>
         <a href="https://github.com/Jwtc2000/Receipts-Express/issues" target="_blank" rel="noopener noreferrer">github.com/Jwtc2000/Receipts-Express/issues</a>

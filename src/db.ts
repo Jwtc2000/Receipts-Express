@@ -284,6 +284,50 @@ export async function listAllExpenses(): Promise<Expense[]> {
   return db.getAll('expenses')
 }
 
+/** Expenses whose report is not stored, so no screen lists them. */
+export async function listHiddenExpenses(): Promise<Expense[]> {
+  const db = await getDB()
+  const tx = db.transaction(['reports', 'expenses'])
+  const [reportIds, expenses] = await Promise.all([
+    tx.objectStore('reports').getAllKeys(),
+    tx.objectStore('expenses').getAll(),
+  ])
+  const known = new Set(reportIds)
+  return expenses.filter((e) => !known.has(e.reportId))
+}
+
+/**
+ * Put every hidden expense into `report`, a new one. Before 1.33.2 an expense
+ * saved into a report that another tab had just deleted was stored without
+ * one, and nothing in the app could show it.
+ *
+ * They are looked up again inside the transaction, so a second tap, or another
+ * tab, finds none left and makes no empty report. Resolves to the expenses
+ * moved, and those of them with a receipt page that is no longer stored.
+ */
+export async function recoverHiddenExpenses(report: Report): Promise<{ moved: Expense[]; photoLost: Expense[] }> {
+  const db = await getDB()
+  const tx = db.transaction(['reports', 'expenses', 'images'], 'readwrite')
+  const [reportIds, expenses, imageIds] = await Promise.all([
+    tx.objectStore('reports').getAllKeys(),
+    tx.objectStore('expenses').getAll(),
+    tx.objectStore('images').getAllKeys(),
+  ])
+  const known = new Set(reportIds)
+  const stored = new Set(imageIds)
+  const moved = expenses.filter((e) => !known.has(e.reportId)).map((e) => ({ ...e, reportId: report.id }))
+  if (moved.length > 0) quiet(tx.objectStore('reports').put(report))
+  for (const expense of moved) quiet(tx.objectStore('expenses').put(expense))
+  await tx.done
+  return { moved, photoLost: moved.filter((e) => expenseImageIds(e).some((id) => !stored.has(id))) }
+}
+
+/** The ids of every stored receipt page. */
+export async function listImageIds(): Promise<string[]> {
+  const db = await getDB()
+  return db.getAllKeys('images')
+}
+
 // ---- Images ----
 
 export async function listAllImages(): Promise<ReceiptImage[]> {

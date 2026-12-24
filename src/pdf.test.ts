@@ -193,9 +193,70 @@ describe('exportReportPdf', () => {
     ])
 
     const calls = (shareOrDownloadFile as ReturnType<typeof vi.fn>).mock.calls
-    const text = await pdfText(calls[calls.length - 1][0] as File)
+    // Pictures of text are compressed, so any byte can turn up in those.
+    const text = (await pdfText(calls[calls.length - 1][0] as File)).replace(
+      /\/Subtype \/Image[\s\S]*?endstream/g,
+      '',
+    )
     expect(text).not.toContain('\u0000')
     expect(text).toMatch(/INR\s*1,234\.50/)
+  })
+
+  describe('a line the built-in font cannot draw', () => {
+    const title = '東京 lunch'
+    /** The words a viewer finds behind the pictures in a file. */
+    const actualTexts = (raw: string) =>
+      [...raw.matchAll(/ActualText <feff([0-9a-f]+)>/g)].map(([, hex]) =>
+        String.fromCharCode(...hex.match(/.{4}/g)!.map((unit) => parseInt(unit, 16))),
+      )
+    const exported = async (expense: Expense) => {
+      const { exportReportPdf } = await import('./pdf')
+      const { shareOrDownloadFile } = await import('./share')
+      await exportReportPdf(makeReport(), [expense])
+      return pdfText((shareOrDownloadFile as ReturnType<typeof vi.fn>).mock.lastCall![0] as File)
+    }
+    const withCanvas = (context: unknown) =>
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as null)
+    const fakeContext = () => ({
+      canvas: { width: 0, height: 0 },
+      fillStyle: '#000000',
+      measureText: (text: string) => ({
+        width: text.length * 20,
+        actualBoundingBoxLeft: 0,
+        actualBoundingBoxRight: text.length * 20,
+        actualBoundingBoxAscent: 30,
+        actualBoundingBoxDescent: 8,
+      }),
+      fillText: vi.fn(),
+      getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4).fill(9) }),
+    })
+    afterEach(() => vi.restoreAllMocks())
+
+    it('is drawn by the browser, and can still be searched and copied', async () => {
+      const context = fakeContext()
+      withCanvas(context)
+      const raw = await exported(makeExpense({ imageId: undefined, title }))
+      expect(actualTexts(raw)).toEqual([title, title])
+      expect(context.fillText).toHaveBeenCalledWith(title, expect.any(Number), expect.any(Number))
+      expect(raw).toContain('/Subtype /Image')
+      // The merchant beside it is still ordinary text.
+      expect(raw).toContain('(Cafe')
+    })
+
+    it('has a "?" for each such character when there is no canvas', async () => {
+      withCanvas(null)
+      const raw = await exported(makeExpense({ imageId: undefined, title }))
+      expect(raw).toContain('(?? lunch)')
+      expect(raw).not.toContain('ActualText')
+    })
+
+    it('puts no picture in a report in ordinary Latin text', async () => {
+      const context = fakeContext()
+      withCanvas(context)
+      const raw = await exported(makeExpense({ imageId: undefined, title: 'Déjeuner — Łódź?', currency: 'INR' }))
+      expect(context.fillText).not.toHaveBeenCalled()
+      expect(raw).not.toContain('/Subtype /Image')
+    })
   })
 
   it('produces one summary page plus one receipt page for a single no-image expense', async () => {
@@ -337,6 +398,27 @@ describe('exportReportPdf', () => {
     expect(strings[strings.lastIndexOf('Business total') + 1]).toBe('€100.00')
     expect(strings.join(' ')).not.toContain('$')
     expect(strings).toContain('No exchange rate set for EUR, so the total is given in each currency.')
+  })
+
+  it('gives the card charge where there is one, and says which expenses have it', async () => {
+    const strings = await summaryOf(makeReport({ exchangeRates: { EUR: 1.08 } }), [
+      makeExpense({ imageId: undefined, currency: 'EUR', amount: 100, chargedUsd: 111.23 }),
+      makeExpense({ id: 'e2', imageId: undefined, currency: 'EUR', amount: 10 }),
+    ])
+    expect(strings).toContain('$111.23')
+    expect(strings).toContain('$10.80')
+    expect(strings.filter((s) => s === '$122.03')).toHaveLength(3)
+    expect(strings).toContain('Exchange rates entered by the employee: 1 EUR = 1.08 USD')
+    expect(strings).toContain('US dollar amount charged to the card, entered by the employee: expense 1')
+  })
+
+  it('shows the USD column with card charges and no exchange rate at all', async () => {
+    const strings = await summaryOf(makeReport(), [
+      makeExpense({ imageId: undefined, currency: 'EUR', amount: 100, chargedUsd: 111.23 }),
+    ])
+    expect(strings).toContain('IN USD')
+    expect(strings[strings.lastIndexOf('Business total') + 1]).toBe('$111.23')
+    expect(strings.join(' ')).not.toMatch(/exchange rate/i)
   })
 
   it('carries the logo, the trip dates and page numbers', async () => {
