@@ -6,6 +6,7 @@ import ExpenseEditor, { type SavedTo } from './components/ExpenseEditor'
 import ImportScreen from './components/ImportScreen'
 import UndoToast, { type Toast } from './components/UndoToast'
 import { prefersReducedMotion } from './hooks/usePresence'
+import { closeTopLayer, onLayerOpened, openLayers } from './layers'
 import { useBatch } from './hooks/useBatch'
 import { deleteExpense, deleteReport, listExpenses, restoreSnapshot, snapshotExpense, snapshotReport, type Snapshot } from './db'
 import { DEPTH, hashForView, parentView, sameView, viewFromHash, type View } from './navigation'
@@ -19,7 +20,15 @@ let latestTransition: { finished: Promise<void> } | null = null
 /** What the app keeps in each history entry it makes: its place in the app's own stack. */
 interface EntryState {
   rxIndex: number
+  /**
+   * Set on an entry made for something opened over the screen, such as a menu:
+   * how many were open. It stays behind when that is closed by its own button,
+   * and the next screen opened takes its place.
+   */
+  layer?: number
 }
+
+const layerOf = (state: unknown) => (state as EntryState | null)?.layer ?? 0
 
 const STOP_MESSAGE = 'Stop adding receipts? The ones already read stay in the app.'
 const DISCARD_MESSAGE = 'Discard this expense? Your typed details and photo will be lost.'
@@ -55,6 +64,11 @@ export default function App() {
   // A receipt picked from the camera before its editor was showing, and the
   // editor it is for.
   const [pending, setPending] = useState<{ file: File; forKey: number } | null>(null)
+  // The editor that brings back a receipt not saved yet: the one the app was
+  // reloaded on, or one opened from the home screen's reminder.
+  const [resume, setResume] = useState<{ forKey: number; id?: string } | null>(() =>
+    view.name === 'expense' && !view.expenseId ? { forKey: 0 } : null,
+  )
   const scanInput = useRef<HTMLInputElement>(null)
   const scanForKey = useRef(0)
   // Many receipts picked together, and the report they were picked for, if any.
@@ -120,6 +134,31 @@ export default function App() {
     })
   }, [])
 
+  // Something opened over the screen gets an entry of its own, for Back to use up.
+  const pushLayer = useCallback((depth: number) => {
+    if (layerOf(window.history.state) >= depth) return
+    index.current += 1
+    entries.current = [...entries.current.slice(0, index.current), viewRef.current]
+    const state: EntryState = { rxIndex: index.current, layer: depth }
+    window.history.pushState(state, '', urlFor(viewRef.current))
+  }, [])
+  useEffect(() => onLayerOpened(pushLayer), [pushLayer])
+
+  // What to do once the history is back at the screen's own entry.
+  const atScreenEntry = useRef<(() => void) | null>(null)
+  /** Run `then` from this screen's own entry, leaving any made for its menus. */
+  const fromScreenEntry = useCallback((then: () => void) => {
+    const layer = layerOf(window.history.state)
+    if (layer === 0) {
+      then()
+      return
+    }
+    atScreenEntry.current = then
+    window.history.go(-layer)
+  }, [])
+  /** The screen before this one in the history. */
+  const viewBefore = () => entries.current[index.current - layerOf(window.history.state) - 1] as View | undefined
+
   /**
    * Whether the screen showing may be left. An expense with unsaved changes
    * asks first, as the editor's own Back button does, and so does leaving
@@ -142,6 +181,14 @@ export default function App() {
     const onPopState = (event: PopStateEvent) => {
       const state = event.state as EntryState | null
       const current = viewRef.current
+      const then = atScreenEntry.current
+      if (then && state) {
+        atScreenEntry.current = null
+        index.current = state.rxIndex
+        then()
+        return
+      }
+      const wentBack = !!state && state.rxIndex < index.current
       let nextIndex: number
       let next: View
       if (state && typeof state.rxIndex === 'number' && entries.current[state.rxIndex]) {
@@ -159,6 +206,20 @@ export default function App() {
         entries.current = [...entries.current.slice(0, nextIndex), next]
         window.history.replaceState({ rxIndex: nextIndex } satisfies EntryState, '', urlFor(next))
       }
+      if (wentBack && sameView(current, next)) {
+        index.current = nextIndex
+        const layer = layerOf(state)
+        if (openLayers() > layer) {
+          flushSync(closeTopLayer)
+          // It stayed, so the next Back is for it as well.
+          if (openLayers() > layer) pushLayer(openLayers())
+        } else {
+          // Only an entry left over from a menu already closed: go on to the
+          // screen before, or this Back would seem to do nothing.
+          window.history.back()
+        }
+        return
+      }
       // Staying puts this screen back on top of the history.
       if (!sameView(current, next) && !mayLeave()) {
         index.current = nextIndex + 1
@@ -175,7 +236,7 @@ export default function App() {
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
-  }, [show, mayLeave])
+  }, [show, mayLeave, pushLayer])
 
   /** Open a screen one level in, as a new history entry. */
   const go = useCallback(
@@ -183,9 +244,13 @@ export default function App() {
       // A second tap before the first has changed the screen: one entry, or
       // Back would seem to do nothing the first time.
       if (sameView(viewRef.current, next)) return
-      index.current += 1
+      // In place of an entry left over from a menu, or after this screen's own.
+      const over = layerOf(window.history.state) > 0
+      if (!over) index.current += 1
       entries.current = [...entries.current.slice(0, index.current), next]
-      window.history.pushState({ rxIndex: index.current } satisfies EntryState, '', urlFor(next))
+      const state: EntryState = { rxIndex: index.current }
+      if (over) window.history.replaceState(state, '', urlFor(next))
+      else window.history.pushState(state, '', urlFor(next))
       show(next)
     },
     [show],
@@ -199,32 +264,38 @@ export default function App() {
   const up = useCallback(
     (target?: View) => {
       const to = target ?? parentView(viewRef.current)
-      const before = entries.current[index.current - 1]
-      if (index.current > 0 && sameView(before, to)) {
+      const before = viewBefore()
+      if (before && sameView(before, to)) {
         // Already answered by the screen that asked to leave.
         confirmDiscard()
-        window.history.back()
+        const layer = layerOf(window.history.state)
+        if (layer) window.history.go(-1 - layer)
+        else window.history.back()
         return
       }
-      entries.current[index.current] = to
-      window.history.replaceState({ rxIndex: index.current } satisfies EntryState, '', urlFor(to))
-      show(to)
+      fromScreenEntry(() => {
+        entries.current[index.current] = to
+        window.history.replaceState({ rxIndex: index.current } satisfies EntryState, '', urlFor(to))
+        show(to)
+      })
     },
-    [show],
+    [show, fromScreenEntry],
   )
 
   /** Leave an expense: back to the list of receipts just added when it was opened from there. */
   const leaveExpense = (target?: View) =>
-    up(entries.current[index.current - 1]?.name === 'import' ? { name: 'import' } : target)
+    up(viewBefore()?.name === 'import' ? { name: 'import' } : target)
 
   /** Swap this screen for another without a history entry of its own. */
   const replace = useCallback(
     (next: View, afterUpdate?: () => void) => {
-      entries.current[index.current] = next
-      window.history.replaceState({ rxIndex: index.current } satisfies EntryState, '', urlFor(next))
-      show(next, afterUpdate)
+      fromScreenEntry(() => {
+        entries.current[index.current] = next
+        window.history.replaceState({ rxIndex: index.current } satisfies EntryState, '', urlFor(next))
+        show(next, afterUpdate)
+      })
     },
-    [show],
+    [show, fromScreenEntry],
   )
 
   /**
@@ -390,6 +461,11 @@ export default function App() {
             freshEditor()
             go({ name: 'expense', reportId, expenseId })
           }}
+          onContinueDraft={(id, reportId) => {
+            freshEditor()
+            setResume({ forKey: editorKey + 1, id })
+            go({ name: 'expense', reportId })
+          }}
           onScan={startScanFromHome}
           onAddMany={() => openMany()}
         />
@@ -437,6 +513,7 @@ export default function App() {
           reportId={view.reportId}
           expenseId={view.expenseId}
           initialFile={pending && pending.forKey === editorKey ? pending.file : null}
+          resume={resume?.forKey === editorKey ? resume : undefined}
           onInitialFileTaken={() => setPending(null)}
           onDone={(savedTo) => {
             if (savedTo && nextIsWaiting) {

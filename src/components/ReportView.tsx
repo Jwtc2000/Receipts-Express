@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import type { Report, Expense } from '../types'
 import {
+  cardCharge,
   CURRENCY_CODE_MESSAGE,
   currencyOf,
   ENTRY_YEAR_MESSAGE,
@@ -395,14 +396,13 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
   return (
     <>
       <header className="topbar">
-        <HeaderPlanes />
         <button className="icon-btn" onClick={onBack} aria-label="Back to reports">
           <Icon name="chevron-left" size={22} />
         </button>
         {/* The report's name is the page heading below the bar, where it has
             the width to be read in full. In the bar it was cut to
             "Memphi…" on a 390px phone, and at 320px the bar wrapped. */}
-        <span className="topbar-spacer" />
+        <HeaderPlanes />
         {expenses.length > 0 && (
           <button
             className="icon-btn"
@@ -485,13 +485,14 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
                 <DrawerSection title="Exchange rates">
                   <p className="muted">
                     1 unit of each currency in US dollars. This app makes no network calls, so there's no
-                    live rate to look up. Used for the USD total here and on the PDF's summary page.
+                    live rate to look up. Used for the US dollar amounts here and in the PDF and CSV, except on
+                    an expense where you entered what your card was charged.
                   </p>
                   <div className="usd-total-display">
                     <strong>{formatMoney(usdConversion.total, 'USD')}</strong>
                     {usdConversion.missingRates.length > 0 && (
                       <span className="usd-total-note">
-                        excludes {usdConversion.missingRates.join(', ')} — no rate set
+                        excludes {usdConversion.leftOut.join(', ')} — no rate set
                       </span>
                     )}
                   </div>
@@ -783,6 +784,7 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
                 opensDay ? reportFoodBalance(report, expenses, expense.date) : null
               const issues = expenseIssues(expense, report)
               const time = formatTime(expense.time)
+              const charged = cardCharge(expense)
               return (
                 <Fragment key={expense.id}>
                   {dayNumber !== undefined && (
@@ -863,7 +865,12 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
                             </p>
                           )}
                         </div>
-                        <span className="expense-amount">{formatMoney(expense.amount, expense.currency)}</span>
+                        <span className="expense-amount">
+                          {formatMoney(expense.amount, expense.currency)}
+                          {charged !== null && (
+                            <span className="expense-charged">{formatMoney(charged, 'USD')} charged</span>
+                          )}
+                        </span>
                       </div>
                     </div>
                   </li>

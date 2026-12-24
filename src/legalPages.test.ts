@@ -26,7 +26,7 @@ function repoFiles(): string[] {
       stdio: ['ignore', 'pipe', 'ignore'],
     }).split('\0')
   } catch {
-    const skip = /^(node_modules|dist|coverage|\.git|public\/(tesseract|pdfjs|fonts))(\/|$)/
+    const skip = /^(node_modules|dist|dist-old-address|coverage|\.git|public\/(tesseract|pdfjs|fonts))(\/|$)/
     const walk = (dir: string): string[] =>
       readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
         const path = dir ? `${dir}/${entry.name}` : entry.name
@@ -145,12 +145,14 @@ describe('legal pages', () => {
   // Applies to the deck as well as the three legal pages. A published address
   // that nobody reads is worse than no address: it invites a notice, a rights
   // request, or a security report that then goes unanswered, and the pages
-  // themselves promise a response. The issues tracker is the one channel that
-  // actually reaches the author, so it has to be the only one offered.
-  it.each(ALL_DOC_PAGES)('%s points at the GitHub issues contact, not an email', (page) => {
+  // themselves promise a response. The issues tracker reaches the author, and
+  // so does the feedback address, which the app opens and only the privacy
+  // policy has to describe.
+  it.each(ALL_DOC_PAGES)('%s points at the GitHub issues contact, and at no address but the feedback one', (page) => {
     const html = read(page)
     expect(html).toContain('https://github.com/Jwtc2000/Receipts-Express/issues')
-    expect(html).not.toMatch(/[\w.]+@[\w.]+\.\w+/)
+    const addresses = new Set(html.match(/[\w.]+@[\w.]+\.\w+/g) ?? [])
+    expect([...addresses]).toEqual(page === 'privacy.html' ? ['feedback@fareleaf.com'] : [])
   })
 
   it('the privacy policy and terms cross-link to each other', () => {

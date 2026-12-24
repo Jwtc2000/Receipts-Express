@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ExtractedReceipt } from '../ocr'
 import type { Expense } from '../types'
@@ -29,11 +29,14 @@ const db = vi.hoisted(() => ({
 }))
 const { getExpense, saveExpenseWithImage, getImage } = db
 vi.mock('../db', () => db)
-vi.mock('../ocr', () => ({ extractReceipt: vi.fn().mockResolvedValue({}), receiptFromText: vi.fn(() => null) }))
+vi.mock('../ocr', () => ({ isReaderLoaded: vi.fn(() => true), extractReceipt: vi.fn().mockResolvedValue({}), receiptFromText: vi.fn(() => null) }))
 vi.mock('../pdfReceipt', () => ({
   readPdfReceipt: vi.fn(() => Promise.resolve({ pages: [new Blob(['page'])], text: '', pagesWithoutText: 1 })),
 }))
-vi.mock('../image', () => ({ compressImage: vi.fn(() => Promise.resolve(new Blob(['compressed']))) }))
+vi.mock('../image', () => ({
+  compressImage: vi.fn(() => Promise.resolve(new Blob(['compressed']))),
+  rotateImage: vi.fn((_: Blob, turns: number) => Promise.resolve(new Blob([`turned ${turns}`]))),
+}))
 
 const { default: ExpenseEditor } = await import('./ExpenseEditor')
 
@@ -187,6 +190,59 @@ describe('ExpenseEditor and a scan that finishes late', () => {
     // The untouched merchant field is filled in; the typed amount stands.
     await waitFor(() => expect(screen.getByPlaceholderText("e.g. Joe's Diner")).toHaveValue('Corner Market'))
     expect(screen.getByLabelText('Amount')).toHaveValue(42.1)
+  })
+
+  it('picks a category from the receipt, but not over one already picked', async () => {
+    const { extractReceipt } = await import('../ocr')
+    const user = userEvent.setup()
+    const scan = async () => {
+      vi.mocked(extractReceipt).mockResolvedValueOnce({ merchant: 'Harbor Hotel', total: 200, rawText: '' })
+      const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+      return () => user.upload(pickFileInput(container), new File(['photo'], 'new.jpg', { type: 'image/jpeg' }))
+    }
+    await (await scan())()
+    await screen.findByText(/Details extracted/)
+    expect(screen.getByLabelText('Category')).toHaveValue('Lodging')
+    cleanup()
+
+    const upload = await scan()
+    await user.selectOptions(screen.getByLabelText('Category'), 'Meals')
+    await upload()
+    await screen.findByText(/Details extracted/)
+    expect(screen.getByLabelText('Category')).toHaveValue('Meals')
+  })
+
+  it('says the text reader is missing, not that the receipt is unreadable, and tries again', async () => {
+    const { extractReceipt } = await import('../ocr')
+    vi.mocked(extractReceipt).mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'ReaderUnavailable' }))
+    vi.mocked(extractReceipt).mockResolvedValueOnce({ merchant: 'Corner Market', total: 9.5, rawText: '' })
+    const user = userEvent.setup()
+    const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+
+    await user.upload(pickFileInput(container), new File(['photo'], 'new.jpg', { type: 'image/jpeg' }))
+    await screen.findByText(/hasn't downloaded yet/)
+    expect(screen.queryByText(/Couldn't read the receipt/)).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    await screen.findByText(/Details extracted/)
+    expect(screen.getByLabelText('Amount')).toHaveValue(9.5)
+  })
+
+  it('says it is getting ready while the text reader is still downloading', async () => {
+    const { extractReceipt, isReaderLoaded } = await import('../ocr')
+    vi.mocked(isReaderLoaded).mockReturnValueOnce(false)
+    let progress: ((pct: number) => void) | undefined
+    vi.mocked(extractReceipt).mockImplementationOnce((_pages, onProgress) => {
+      progress = onProgress
+      return new Promise(() => {})
+    })
+    const user = userEvent.setup()
+    const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+
+    await user.upload(pickFileInput(container), new File(['photo'], 'new.jpg', { type: 'image/jpeg' }))
+    await screen.findByText(/Getting ready to read receipts/)
+    act(() => progress!(12))
+    expect(screen.getByText('Reading receipt… 12%')).toBeInTheDocument()
   })
 
   it('does not replace saved values when the photo on an existing expense is replaced', async () => {
@@ -860,6 +916,77 @@ describe('ExpenseEditor in 1.25.0', () => {
   })
 })
 
+describe('what the card was charged', () => {
+  const label = 'Card charge in USD (optional)'
+  const open = async (overrides: Partial<Expense>) => {
+    getExpense.mockResolvedValue(baseExpense(overrides))
+    render(<ExpenseEditor reportId="report-1" expenseId="expense-1" onDone={vi.fn()} />)
+    await screen.findByDisplayValue('Lunch')
+  }
+  const save = () => fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+  const saved = async () => {
+    await waitFor(() => expect(saveExpenseWithImage).toHaveBeenCalled())
+    return saveExpenseWithImage.mock.calls[0][0] as Expense
+  }
+  const type = (value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+
+  it('is asked for only on an expense in another currency', async () => {
+    await open({})
+    expect(screen.queryByLabelText(label)).toBeNull()
+    fireEvent.change(screen.getByLabelText('Currency'), { target: { value: 'EUR' } })
+    expect(screen.getByLabelText(label)).toBeInTheDocument()
+  })
+
+  it('is saved as typed, and comes back when the expense is opened', async () => {
+    await open({ currency: 'EUR' })
+    type('13.98')
+    save()
+    expect(await saved()).toMatchObject({ amount: 12.5, currency: 'EUR', chargedUsd: 13.98 })
+    cleanup()
+    await open({ currency: 'EUR', chargedUsd: 13.98 })
+    expect(screen.getByLabelText(label)).toHaveValue(13.98)
+  })
+
+  it('is not stored when left blank, cleared, or once the expense is in dollars', async () => {
+    await open({ currency: 'EUR' })
+    save()
+    expect(await saved()).not.toHaveProperty('chargedUsd')
+    cleanup()
+    saveExpenseWithImage.mockClear()
+    await open({ currency: 'EUR', chargedUsd: 13.98 })
+    type('')
+    save()
+    expect(await saved()).not.toHaveProperty('chargedUsd')
+    cleanup()
+    saveExpenseWithImage.mockClear()
+    await open({ currency: 'EUR', chargedUsd: 13.98 })
+    fireEvent.change(screen.getByLabelText('Currency'), { target: { value: 'USD' } })
+    save()
+    expect(await saved()).not.toHaveProperty('chargedUsd')
+  })
+
+  it('refuses text the number field cannot read, which reads as blank', async () => {
+    await open({ currency: 'EUR' })
+    Object.defineProperty(screen.getByLabelText(label), 'validity', { value: { badInput: true } })
+    save()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/plain number/)
+    expect(saveExpenseWithImage).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['0', /more than zero/],
+    ['-4', /more than zero/],
+    ['13.985', /2 decimal places/],
+  ])('refuses %s, and says why at the field', async (value, message) => {
+    await open({ currency: 'EUR' })
+    type(value)
+    save()
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(screen.getByLabelText(label)).toHaveFocus()
+    expect(saveExpenseWithImage).not.toHaveBeenCalled()
+  })
+})
+
 describe('A receipt swapped for another', () => {
   const scanOf = async (...results: object[]) => {
     const { extractReceipt } = await import('../ocr')
@@ -900,6 +1027,59 @@ describe('A receipt swapped for another', () => {
     expect(screen.getByLabelText('Amount')).toHaveValue(30)
     expect(screen.getByLabelText('Merchant')).toHaveValue('')
     expect(screen.getByLabelText('Title')).toHaveValue('')
+  })
+
+  // The app can't tell which way up a photo with no record of it was held.
+  it('turns a sideways photo, reads it again and saves it that way', async () => {
+    const { rotateImage } = await import('../image')
+    const { extractReceipt } = await import('../ocr')
+    await scanOf({}, first)
+    const user = userEvent.setup()
+    const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+    await user.upload(pickFileInput(container), photo('sideways.jpg'))
+    await screen.findByText(/If the photo is sideways, tap Rotate/)
+    await user.click(screen.getByRole('button', { name: 'Rotate' }))
+    await screen.findByText(/Details extracted/)
+    expect(screen.getByLabelText('Amount')).toHaveValue(35.75)
+    const original = vi.mocked(rotateImage).mock.calls[0][0]
+    expect(vi.mocked(extractReceipt).mock.lastCall![0]).toEqual([await vi.mocked(rotateImage).mock.results[0].value])
+
+    // The second turn starts from the photo as taken, not from the first turn.
+    await scanOf({})
+    await user.click(screen.getByRole('button', { name: 'Rotate' }))
+    await screen.findByText(/Couldn't read the receipt/)
+    expect(rotateImage).toHaveBeenLastCalledWith(original, 2)
+    // What the first turn read goes with it.
+    expect(screen.getByLabelText('Amount')).toHaveValue(null)
+
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '12' } })
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Lunch' } })
+    await user.click(screen.getByRole('button', SAVE_BUTTON))
+    await waitFor(() => expect(saveExpenseWithImage).toHaveBeenCalled())
+    const pages = JSON.stringify(await Promise.all(saveExpenseWithImage.mock.lastCall!.flat(3).map(async (a: unknown) =>
+      a && typeof a === 'object' && 'blob' in a ? (a.blob as Blob).text() : null)))
+    expect(pages).toContain('turned 2')
+  })
+
+  it('fills in the amount Add many could not read, once the photo is turned', async () => {
+    getExpense.mockResolvedValue(baseExpense({ imageId: 'img-1', amount: 0, date: '', merchant: '' }))
+    db.getImage.mockResolvedValueOnce({ id: 'img-1', blob: new Blob(['sideways']) })
+    await scanOf(first)
+    render(<ExpenseEditor reportId="report-1" expenseId="expense-1" onDone={vi.fn()} />)
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Rotate' }))
+    await screen.findByText(/Details extracted/)
+    expect(screen.getByLabelText('Amount')).toHaveValue(35.75)
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-07-18')
+  })
+
+  it('offers no Rotate for a PDF of several pages', async () => {
+    const { readPdfReceipt } = await import('../pdfReceipt')
+    vi.mocked(readPdfReceipt).mockResolvedValueOnce({ pages: [new Blob(['1']), new Blob(['2'])], text: '', pagesWithoutText: 2 })
+    const user = userEvent.setup()
+    const { container } = render(<ExpenseEditor reportId="report-1" onDone={vi.fn()} />)
+    await user.upload(pickFileInput(container), new File(['%PDF'], 'two.pdf', { type: 'application/pdf' }))
+    await screen.findByText(/Couldn't read the receipt/)
+    expect(screen.queryByRole('button', { name: 'Rotate' })).toBeNull()
   })
 
   it('says so when a photo gave nothing', async () => {

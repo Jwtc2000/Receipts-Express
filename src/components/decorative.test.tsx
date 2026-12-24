@@ -29,15 +29,17 @@ const glyphs = (container: HTMLElement) => {
 }
 
 describe('HeaderPlanes', () => {
+  const ROW = ['plane', 'coffee', 'car', 'bed', 'fuel', 'suitcase']
+
   it('flies travel glyphs most of the year, with no snow', () => {
     const { container } = render(<HeaderPlanes season={null} />)
-    expect(glyphs(container)).toEqual(['plane', 'coffee', 'fuel', 'car', 'bed', 'plane', 'coffee', 'car'])
+    expect(glyphs(container)).toEqual([...ROW, ...ROW])
     expect(container.querySelector('.topbar-snow')).toBeNull()
   })
 
   it('flies leaves, acorns and pumpkins around Thanksgiving', () => {
     const { container } = render(<HeaderPlanes season="harvest" />)
-    expect(new Set(glyphs(container))).toEqual(new Set(['leaf', 'pumpkin', 'acorn', 'plane']))
+    expect(new Set(glyphs(container))).toEqual(new Set(['leaf', 'pumpkin', 'acorn', 'plane', 'suitcase']))
     expect(container.querySelector('.topbar-snow')).toBeNull()
   })
 
@@ -47,13 +49,14 @@ describe('HeaderPlanes', () => {
     expect(container.querySelector('.topbar-snow')).not.toBeNull()
   })
 
-  it('puts only shapes that survive a quarter turn and a mirror on the turned and mirrored paths', () => {
-    for (const season of ['harvest', 'winter'] as const) {
+  // styles.css moves the row by half its width and starts again. The two
+  // halves have to match, or the header visibly jumps each time.
+  it('draws every row twice, so the loop has no seam', () => {
+    for (const season of [null, 'harvest', 'winter'] as const) {
       const { container } = render(<HeaderPlanes season={season} />)
-      for (const path of ['a', 'd']) {
-        const glyph = container.querySelector<HTMLElement>(`.topbar-plane-${path}`)!.dataset.glyph
-        expect(['leaf', 'snowflake', 'star'], `${season} path ${path}`).toContain(glyph)
-      }
+      const names = glyphs(container)
+      expect(names).toHaveLength(12)
+      expect(names.slice(6), String(season)).toEqual(names.slice(0, 6))
       cleanup()
     }
   })
@@ -72,7 +75,7 @@ describe('HeaderPlanes', () => {
       cleanup()
     }
     expect(Object.keys(drawings).sort()).toEqual(
-      ['acorn', 'bed', 'car', 'coffee', 'fuel', 'gift', 'leaf', 'ornament', 'plane', 'pumpkin', 'snowflake', 'star', 'tree'],
+      ['acorn', 'bed', 'car', 'coffee', 'fuel', 'gift', 'leaf', 'ornament', 'plane', 'pumpkin', 'snowflake', 'star', 'suitcase', 'tree'],
     )
     expect(Object.fromEntries(Object.entries(drawings).sort(([a], [b]) => a.localeCompare(b)))).toMatchSnapshot()
   })

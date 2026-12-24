@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { Expense, Report } from '../types'
 import {
   CURRENCY_CODE_MESSAGE,
@@ -17,7 +17,17 @@ import {
   todayIso,
   tripRange,
 } from '../types'
-import { isPrivateWindowError, listReports, listExpenses, saveReport } from '../db'
+import {
+  isPrivateWindowError,
+  listHiddenExpenses,
+  listReports,
+  listExpenses,
+  recoverHiddenExpenses,
+  saveReport,
+  getReport,
+} from '../db'
+import { makeRecoveredReport } from '../filing'
+import { salvageBackup } from '../salvage'
 import {
   BACKED_UP_EVENT,
   backupResult,
@@ -27,19 +37,23 @@ import {
   lastBackupAt,
   backupIsStale,
   dismissBackupWarning,
-  shouldShowBackupWarning,
+  addedSinceBackup,
+  backupNudgeDue,
   MAX_STRING_LENGTH,
   BackupTooLargeError,
   type BackupPlan,
 } from '../backup'
 import { addProject, getProfile, removeProject, saveProfile, type Profile } from '../profile'
 import { expenseMatches } from '../search'
+import { dropDraft, listDrafts, type KeptDraft } from '../draftStore'
+import { feedbackHref } from '../feedback'
+import { inWebKitTab, shouldInstallFirst } from '../welcome'
 import { useModal } from '../hooks/useModal'
 import { usePresence, DRAWER_EXIT_MS } from '../hooks/usePresence'
 import Icon from './icons'
 import DrawerSection from './DrawerSection'
 import ProjectSelect from './ProjectSelect'
-import RestoreSheet from './RestoreSheet'
+import RestoreSheet, { notRecovered } from './RestoreSheet'
 import { ArrowDivider, HeaderPlanes, SeasonGreeting } from './decorative'
 import { LogoTitle } from './LogoTitle'
 import { applySeason, decorationsOn, setDecorations } from '../season'
@@ -62,6 +76,8 @@ interface Props {
   onScan?: () => void
   /** Choose many photos or files, each filed by its date. */
   onAddMany?: () => void
+  /** Open the editor on a receipt that wasn't saved. */
+  onContinueDraft?: (id: string, reportId?: string) => void
 }
 
 /** Newest trip first; a report with no dates at all by when it was made. */
@@ -93,10 +109,39 @@ function lastAllowance(summaries: ReportSummary[]): { amount: string; currency: 
   }
 }
 
-export default function ReportList({ dataVersion, onOpenReport, onEditExpense, onScan, onAddMany }: Props) {
+/** What bringing hidden expenses back did, naming the ones whose photo is gone. */
+export function recoveredNote(moved: Expense[], photoLost: Expense[], reportName: string): { text: string; ok: boolean } {
+  const n = moved.length
+  const back = `Brought back ${n} expense${n === 1 ? '' : 's'}, in a new report called "${reportName}".`
+  if (photoLost.length === 0) return { text: back, ok: true }
+  const names = photoLost.slice(0, 3).map((e) => e.title || e.merchant || 'Untitled expense')
+  const more = photoLost.length - names.length
+  return {
+    text:
+      `${back} ${n === 1 ? 'It has' : `${photoLost.length} of them ${photoLost.length === 1 ? 'has' : 'have'}`} lost a receipt photo that is no longer on ` +
+      `this device: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}. Photograph ${photoLost.length === 1 ? 'that receipt' : 'those receipts'} again if you can.`,
+    ok: false,
+  }
+}
+
+export default function ReportList({ dataVersion, onOpenReport, onEditExpense, onScan, onAddMany, onContinueDraft }: Props) {
   const [summaries, setSummaries] = useState<ReportSummary[] | null>(null)
   const [allExpenses, setAllExpenses] = useState<Expense[]>([])
   const [reportNames, setReportNames] = useState<Map<string, string>>(new Map())
+  // A new receipt that wasn't saved before the app closed (see draftStore.ts).
+  const [unsaved, setUnsaved] = useState<KeptDraft | null>(null)
+  const findUnsaved = async () => setUnsaved((await listDrafts())[0] ?? null)
+  useEffect(() => void findUnsaved(), [])
+  const continueUnsaved = async (draft: KeptDraft) => {
+    // Its report may have been deleted since; then it is filed by its date.
+    const report = draft.reportId ? await getReport(draft.reportId) : undefined
+    onContinueDraft?.(draft.id, report?.id)
+  }
+  const discardUnsaved = async (draft: KeptDraft) => {
+    if (!window.confirm('Discard this receipt? Its details and photo will be lost.')) return
+    await dropDraft(draft.id)
+    await findUnsaved()
+  }
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
   // Blank by default: a report made after the trip would otherwise start as
@@ -114,6 +159,9 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
   const [backupBusy, setBackupBusy] = useState(false)
   const [backupNote, setBackupNote] = useState<{ text: string; ok: boolean } | null>(null)
   const [backupTick, setBackupTick] = useState(0)
+  // The weekly ask for a backup. Once up it stays for this visit, so that the
+  // result of the backup shows where the button was.
+  const [nudging, setNudging] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -121,6 +169,10 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
   const [newProject, setNewProject] = useState('')
   const [decorations, setDecorationsShown] = useState(decorationsOn)
   const [newReportProject, setNewReportProject] = useState('')
+  // Expenses stored without a report, and what came of bringing them back.
+  const [hiddenCount, setHiddenCount] = useState(0)
+  const [recovering, setRecovering] = useState(false)
+  const [recoverNote, setRecoverNote] = useState<{ text: string; ok: boolean } | null>(null)
   const restoreInput = useRef<HTMLInputElement>(null)
   // A checked backup file waiting on the person's answer in the restore sheet.
   const [restorePlan, setRestorePlan] = useState<BackupPlan | null>(null)
@@ -162,6 +214,8 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
       })
     }
     result.sort(byTrip)
+    const hidden = await listHiddenExpenses()
+    setHiddenCount(hidden.length)
     setSummaries(result)
     setAllExpenses(flatExpenses)
     setReportNames(names)
@@ -223,6 +277,18 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
     onOpenReport(report.id)
   }
 
+  // Checked again on coming back to the app: an installed app can stay open in
+  // the background for weeks. A Safari tab has its own reminder (StorageWarning).
+  // Before paint, so the card isn't seen to jump up from the end of the list.
+  useLayoutEffect(() => {
+    const check = () => {
+      if (document.visibilityState === 'visible' && !inWebKitTab() && backupNudgeDue(allExpenses)) setNudging(true)
+    }
+    check()
+    document.addEventListener('visibilitychange', check)
+    return () => document.removeEventListener('visibilitychange', check)
+  }, [allExpenses])
+
   // A backup can also be made from the reminder above the app (StorageWarning).
   useEffect(() => {
     const onBackedUp = () => setBackupTick((t) => t + 1)
@@ -250,6 +316,21 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
     }
   }
 
+  const doRecover = async () => {
+    setRecovering(true)
+    setRecoverNote(null)
+    try {
+      const report = makeRecoveredReport()
+      const { moved, photoLost } = await recoverHiddenExpenses(report)
+      await refresh()
+      if (moved.length > 0) setRecoverNote(recoveredNote(moved, photoLost, report.name))
+    } catch {
+      setRecoverNote({ text: "Couldn't bring them back. Nothing was changed. Try again.", ok: false })
+    } finally {
+      setRecovering(false)
+    }
+  }
+
   // A restore writes with `put`, so a record in the backup replaces the record
   // on this device that shares its id — including one edited since the backup
   // was taken — and nothing can undo that. So the file is validated first,
@@ -260,7 +341,15 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
     setBackupBusy(true)
     setBackupNote(null)
     try {
-      setRestorePlan(await validateBackup(file))
+      setRestorePlan(
+        await validateBackup(file).catch(async (err: unknown) => {
+          // A damaged backup can still hold most of its receipts. Offer what
+          // can be read; with nothing to offer, say what was wrong.
+          const partial = await salvageBackup(file).catch(() => null)
+          if (!partial) throw err
+          return partial
+        }),
+      )
     } catch (err) {
       // validateBackup names what it rejected — which record, or which limit.
       // Showing that beats collapsing every failure into one guess about the
@@ -301,10 +390,16 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
       setProfile(getProfile())
       const { reports, expenses } = plan.counts
       const restored = `Restored ${reports} report${reports === 1 ? '' : 's'}, ${expenses} expense${expenses === 1 ? '' : 's'}`
+      const lost = plan.damage ? ` from a damaged file. ${notRecovered(plan)}` : ''
       setBackupNote(
         committed.profile === 'failed'
-          ? { text: `${restored} — but the profile in the backup couldn't be saved, so this device's own is unchanged`, ok: false }
-          : { text: restored, ok: true },
+          ? {
+              text: lost
+                ? `${restored}${lost} The profile in the backup couldn't be saved either, so this device's own is unchanged.`
+                : `${restored} — but the profile in the backup couldn't be saved, so this device's own is unchanged`,
+              ok: false,
+            }
+          : { text: `${restored}${lost}`, ok: !plan.damage },
       )
       await refresh()
     } catch (err) {
@@ -324,15 +419,81 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
     }
   }
 
+  void backupTick // re-read localStorage after each backup
+  const lastBackup = lastBackupAt()
+  const lastBackupDay =
+    lastBackup && new Date(lastBackup).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  const added = addedSinceBackup(allExpenses)
+  // Still at the top once the backup is made, but no longer asking for one.
+  const asking = nudging && backupIsStale()
+  // One card, in one of two places: at the end of the list, where it only
+  // offers a backup or a restore, and once a week at the top, where it asks.
+  const backupCard = (
+    <section className={`backup-card${nudging ? ' nudge' : ''}`}>
+      <div className="backup-info">
+        <h3>{asking ? 'Time for a weekly backup?' : 'Backup'}</h3>
+        <p className="muted">
+          {asking
+            ? `${
+                lastBackupDay
+                  ? `${added} expense${added === 1 ? '' : 's'} added since your last backup on ${lastBackupDay}.`
+                  : 'No backup yet.'
+              } A backup file keeps a copy if you lose or change this device.`
+            : lastBackupDay
+              ? `Last backup ${lastBackupDay}`
+              : allExpenses.length > 0
+                ? 'A backup file keeps a copy if you lose or change this device.'
+                : 'Backs up all reports and receipt photos to a file'}
+        </p>
+        {/* The result of a backup or a restore, on a line of its own rather
+            than in place of the line above. A live region, because it is
+            otherwise only reported by the text quietly changing here, and
+            already on screen before it has a message, because one that appears
+            together with its message is usually not announced at all. */}
+        <p className={`backup-result${backupNote ? (backupNote.ok ? ' ok' : ' error') : ''}`} role="status">
+          {backupNote?.text}
+        </p>
+      </div>
+      <div className="backup-actions">
+        <button className="btn primary small" onClick={() => void doBackup()} disabled={backupBusy}>
+          {backupBusy ? 'Working…' : 'Back up now'}
+        </button>
+        {asking ? (
+          <button
+            className="btn ghost small"
+            onClick={() => {
+              dismissBackupWarning()
+              setBackupNote(null)
+              setNudging(false)
+            }}
+          >
+            Not now
+          </button>
+        ) : (
+          <button className="btn ghost small" onClick={() => restoreInput.current?.click()} disabled={backupBusy}>
+            Restore
+          </button>
+        )}
+      </div>
+      <input
+        ref={restoreInput}
+        type="file"
+        accept="application/json,.json"
+        hidden
+        onChange={(e) => void doRestore(e.target.files?.[0])}
+      />
+    </section>
+  )
+
   return (
     <>
       <header className="topbar">
-        <HeaderPlanes />
         <div className="topbar-title">
           <h1 className="logo-heading" title="Fareleaf">
             <LogoTitle />
           </h1>
         </div>
+        <HeaderPlanes />
         <button
           className="icon-btn"
           aria-label={searchOpen ? 'Close search' : 'Search expenses'}
@@ -511,6 +672,21 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
 
               <ArrowDivider />
 
+              <DrawerSection title="Feedback">
+                <p>
+                  Something not working, or missing?{' '}
+                  <a className="drawer-link" href={feedbackHref()}>
+                    Send feedback
+                  </a>
+                </p>
+                <p className="muted">
+                  Opens an email in your mail app, with the app's version in the subject. Leave out receipts you don't want
+                  to share.
+                </p>
+              </DrawerSection>
+
+              <ArrowDivider />
+
               <DrawerSection title="About">
                 <p>
                   Fareleaf scans your receipts with on-device OCR, organizes them into expense
@@ -589,6 +765,31 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
 
       <main className="content">
         {!query && <SeasonGreeting />}
+        {!query && unsaved && (
+          <section className="backup-card unsaved-card">
+            <div className="backup-info">
+              <h3>Unsaved receipt</h3>
+              <p className="muted">
+                {[
+                  unsaved.fields.merchant || unsaved.fields.title,
+                  unsaved.fields.amount && `${unsaved.fields.amount} ${unsaved.fields.currency}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || 'A receipt'}{' '}
+                was still open when the app closed.
+              </p>
+            </div>
+            <div className="backup-actions">
+              <button className="btn primary small" onClick={() => void continueUnsaved(unsaved)}>
+                Continue
+              </button>
+              <button className="btn ghost small" onClick={() => void discardUnsaved(unsaved)}>
+                Discard
+              </button>
+            </div>
+          </section>
+        )}
+        {!query && nudging && backupCard}
         {query ? (
           searchResults.length === 0 ? (
             <div className="empty-state">
@@ -637,6 +838,20 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
               Scan a receipt and it starts a report for you. Already have photos of them? Tap Add many and choose
               them all at once.
             </p>
+            {shouldInstallFirst() && (
+              <section className="install-first" aria-labelledby="install-first-title">
+                <h3 id="install-first-title">Install Fareleaf first</h3>
+                <p>
+                  Add Fareleaf to your Home Screen before your first receipt. Receipts you scan in Safari don't move
+                  over by themselves.
+                </p>
+                <ol>
+                  <li>Open Safari's menu beside the address, then tap Share.</li>
+                  <li>Tap Add to Home Screen. It may be under View More.</li>
+                  <li>Open Fareleaf from its new icon.</li>
+                </ol>
+              </section>
+            )}
           </div>
         ) : (
           <>
@@ -704,73 +919,41 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
           </>
         )}
 
-        {!query && summaries !== null && (() => {
-          void backupTick // re-read localStorage after each backup
-          const hasData = summaries.some((s) => s.count > 0)
-          const last = lastBackupAt()
-          const showWarning = hasData && shouldShowBackupWarning()
-          // Stale but snoozed: hide the card entirely rather than leaving a
-          // plain-styled "Never backed up" card that reads as a second,
-          // undismissable nag. A healthy (recently backed up) card still
-          // shows, since that's ongoing utility (Restore access), not a nag.
-          if (hasData && backupIsStale() && !showWarning) return null
-          return (
-            <section className={`backup-card${showWarning ? ' stale' : ''}`}>
-              <div className="backup-info">
-                <h3>
-                  {showWarning ? 'Back up your receipts' : 'Backup'}
-                </h3>
-                {/* A live region rather than plain text: the result of a
-                    backup or a restore is otherwise only ever reported by the
-                    text quietly changing here. It sits on the paragraph rather
-                    than on a wrapper added alongside the note, because a live
-                    region that appears at the same moment as its message is
-                    usually not announced at all — this one is already on
-                    screen, next to the buttons that produce the message. */}
+        {!query && summaries !== null && (hiddenCount > 0 || recoverNote) && (
+          <section className={`backup-card recover-card${hiddenCount > 0 ? ' stale' : ''}`}>
+            <div className="backup-info">
+              <h3>
+                {hiddenCount > 0 && <Icon name="warning" size={16} />}
+                {hiddenCount > 0
+                  ? `${hiddenCount} hidden expense${hiddenCount === 1 ? '' : 's'} found`
+                  : 'Hidden expenses'}
+              </h3>
+              {hiddenCount > 0 && (
                 <p className="muted">
-                  {last
-                    ? `Last backup ${new Date(last).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
-                    : hasData
-                      ? 'No backup yet. A backup file keeps a copy if you lose or change this device.'
-                      : 'Backs up all reports and receipt photos to a file'}
+                  {hiddenCount === 1 ? 'It was' : 'They were'} saved into a report that had been deleted in another
+                  tab, so the app couldn't show {hiddenCount === 1 ? 'it' : 'them'}. Bring {hiddenCount === 1 ? 'it' : 'them'}{' '}
+                  back in a new report, then keep or delete {hiddenCount === 1 ? 'it' : 'them'} there.
                 </p>
-                {/* The result of a backup or a restore, on a line of its own
-                    rather than in place of the line above: "Restored 3
-                    reports" inside an orange "Back up your receipts" card read
-                    as a warning about the restore. */}
-                <p className={`backup-result${backupNote ? (backupNote.ok ? ' ok' : ' error') : ''}`} role="status">
-                  {backupNote?.text}
-                </p>
-              </div>
-              <div className="backup-actions">
-                <button className="btn primary small" onClick={() => void doBackup()} disabled={backupBusy}>
-                  {backupBusy ? 'Working…' : 'Back up now'}
+              )}
+              <p className={`backup-result${recoverNote ? (recoverNote.ok ? ' ok' : ' error') : ''}`} role="status">
+                {recoverNote?.text}
+              </p>
+            </div>
+            <div className="backup-actions">
+              {hiddenCount > 0 ? (
+                <button className="btn primary small" onClick={() => void doRecover()} disabled={recovering}>
+                  {recovering ? 'Working…' : `Bring ${hiddenCount === 1 ? 'it' : 'them'} back`}
                 </button>
-                <button className="btn ghost small" onClick={() => restoreInput.current?.click()} disabled={backupBusy}>
-                  Restore
+              ) : (
+                <button className="btn ghost small" onClick={() => setRecoverNote(null)}>
+                  OK
                 </button>
-                {showWarning && (
-                  <button
-                    className="btn ghost small"
-                    onClick={() => {
-                      dismissBackupWarning()
-                      setBackupTick((t) => t + 1)
-                    }}
-                  >
-                    Not now
-                  </button>
-                )}
-              </div>
-              <input
-                ref={restoreInput}
-                type="file"
-                accept="application/json,.json"
-                hidden
-                onChange={(e) => void doRestore(e.target.files?.[0])}
-              />
-            </section>
-          )
-        })()}
+              )}
+            </div>
+          </section>
+        )}
+
+        {!query && summaries !== null && !nudging && backupCard}
 
         {!query && summaries !== null && summaries.length === 0 && !creating && (
           <p className="center">

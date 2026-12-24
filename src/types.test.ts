@@ -75,7 +75,7 @@ describe('formatTotal', () => {
 describe('usdTotal', () => {
   it('sums USD expenses with no rates needed', () => {
     const result = usdTotal([{ amount: 20, currency: 'USD' }, { amount: 15, currency: 'usd' }], undefined)
-    expect(result).toEqual({ total: 35, missingRates: [] })
+    expect(result).toEqual({ total: 35, missingRates: [], leftOut: [] })
   })
 
   it('converts a rated foreign currency and adds it to the USD total', () => {

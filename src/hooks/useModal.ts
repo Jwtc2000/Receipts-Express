@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { addLayer } from '../layers'
 
 /**
  * Everything inside the surface that Tab can reach. Written as a selector
@@ -43,7 +44,7 @@ export interface ModalOptions {
 }
 
 /**
- * Escape-to-close and focus handling for a surface layered over the app — the
+ * Escape-to-close, Back-to-close and focus handling for a surface layered over the app — the
  * two menu drawers and the export popover. Drawers additionally contain focus
  * and lock the page scroll; see ModalOptions.modal.
  *
@@ -82,6 +83,11 @@ export function useModal<T extends HTMLElement = HTMLElement>(
     const returnFocusTo = document.activeElement as HTMLElement | null
     ref.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
     return () => returnFocusTo?.focus?.()
+  }, [open])
+
+  // Back closes it too: see layers.ts.
+  useEffect(() => {
+    if (open) return addLayer(() => onCloseRef.current())
   }, [open])
 
   // Escape closes the surface, in the bubble phase and without preventDefault.

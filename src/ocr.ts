@@ -56,6 +56,21 @@ function guessMark(total: number | undefined, labelled: boolean): { totalIsGuess
   return total !== undefined && !labelled ? { totalIsGuess: true } : {}
 }
 
+/** The text reader could not be loaded, as opposed to a receipt it could not read. */
+export class ReaderUnavailable extends Error {
+  constructor() {
+    super('Text reader unavailable')
+    this.name = 'ReaderUnavailable'
+  }
+}
+
+let readerLoaded = false
+
+/** Whether a scan can start at once, with nothing left to load. */
+export function isReaderLoaded(): boolean {
+  return readerLoaded
+}
+
 /**
  * Load the text reader ahead of a scan. Rejects when it can't be loaded: the
  * first scan on a device needs a connection to fetch it.
@@ -85,7 +100,13 @@ function getWorker(): Promise<Worker> {
       workerPromise = null
       throw err
     })
-    void workerPromise.then(() => forgetOldModelCopies(`${TESSERACT_DIR}/eng.traineddata`), () => {})
+    void workerPromise.then(
+      () => {
+        readerLoaded = true
+        void forgetOldModelCopies(`${TESSERACT_DIR}/eng.traineddata`)
+      },
+      () => {},
+    )
   }
   return workerPromise
 }
@@ -168,7 +189,9 @@ export async function extractReceipt(
   onProgress?: (pct: number) => void,
 ): Promise<ExtractedReceipt> {
   const pages = (Array.isArray(images) ? images : [images]).slice(0, MAX_SCANNED_PAGES)
-  const worker = await getWorker()
+  const worker = await getWorker().catch(() => {
+    throw new ReaderUnavailable()
+  })
   // A wrapper of its own, so two scans passing the same function (the editor
   // always passes the same setter) are still told apart below.
   let pageIndex = 0

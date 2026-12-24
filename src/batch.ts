@@ -11,6 +11,7 @@ import {
   type CapturedFile,
 } from './capture'
 import { loadReader, type ExtractedReceipt } from './ocr'
+import { guessCategory } from './categoryGuess'
 import { asksAboutDate } from './receiptLocale'
 import { isPdfFile } from './pdfDetect'
 
@@ -195,7 +196,7 @@ export async function runBatch(
         currency: found.currency ?? '',
         date: found.date && isEntryDate(found.date) ? found.date : '',
         ...(found.time ? { time: found.time } : {}),
-        category: '',
+        category: guessCategory(merchant, found.rawText ?? '') ?? 'Other',
         notes: '',
         imageId: first.id,
         ...(rest.length ? { extraImageIds: rest.map((img) => img.id) } : {}),
@@ -296,7 +297,7 @@ async function place(state: BatchState, added: Expense, images: ReceiptImage[], 
       // often in the one its others are in.
       const currency = currencyUsedIn([...others, ...changed, ...mine.slice(0, i)], reportId, dollarSign)
       next.currency ||= currency && isCurrencyCode(currency) ? currency : 'USD'
-      next.category = categoryUsedAt(allExpenses, next.merchant) ?? 'Other'
+      next.category = categoryUsedAt(allExpenses, next.merchant) ?? next.category
     }
     mine[i] = next
     changed.push(next)

@@ -68,6 +68,13 @@ export interface Expense {
   createdAt: number
   /** Portion of `amount` the employee is personally covering (not reimbursable). */
   personalAmount?: number
+  /**
+   * What the card was charged for the whole of `amount`, in US dollars, as
+   * typed from the card statement. Only for an expense in another currency,
+   * where it is used instead of the report's exchange rate. Unset, as in every
+   * expense from before 1.35.0, the rate applies.
+   */
+  chargedUsd?: number
 }
 
 export interface ReceiptImage {
@@ -161,11 +168,45 @@ export function isCurrencyCode(v: string): boolean {
 
 export const CURRENCY_CODE_MESSAGE = 'Enter the three-letter currency code, such as USD, EUR or GBP.'
 
+/** The parts of an expense that decide what it is in US dollars. */
+export type Convertible = Pick<Expense, 'amount' | 'currency' | 'chargedUsd'>
+
+/**
+ * What the card was charged for an expense in another currency, or null when
+ * that was not entered. A value that cannot be a charge for it (it has no
+ * amount, or only one of the two is a refund) is passed over.
+ */
+export function cardCharge(e: Convertible): number | null {
+  const charged = e.chargedUsd
+  if (charged === undefined || !Number.isFinite(charged) || currencyOf(e.currency) === 'USD') return null
+  return charged * e.amount > 0 ? charged : null
+}
+
+/**
+ * `part` of an expense (all of it, or its personal portion) in US dollars:
+ * that share of the card charge where one was entered, otherwise converted
+ * with the report's rate. Null when there is neither.
+ */
+export function inUsd(e: Convertible, part: number, exchangeRates: Record<string, number> | undefined): number | null {
+  const currency = currencyOf(e.currency)
+  if (currency === 'USD') return part
+  const charged = cardCharge(e)
+  if (charged !== null) return part === e.amount ? charged : roundMoney(withoutNoise((charged * part) / e.amount), 2)
+  const rate = exchangeRates?.[currency]
+  if (rate === undefined || !Number.isFinite(rate) || rate <= 0) return null
+  return roundMoney(withoutNoise(part * rate), 2)
+}
+
 export interface UsdTotal {
-  /** Sum of every USD expense plus every rated foreign-currency total, converted. */
+  /** Sum of every expense that can be given in US dollars. */
   total: number
-  /** Non-USD currencies present in `expenses` with no (or an invalid) rate in `exchangeRates` — excluded from `total`. */
+  /** Non-USD currencies with an expense that has neither a card charge nor a usable rate, which `total` leaves out. */
   missingRates: string[]
+  /**
+   * What `total` leaves out, in words: "EUR", or "2 EUR expenses" when other
+   * expenses in that currency have a card charge and so are in it.
+   */
+  leftOut: string[]
 }
 
 /**
@@ -173,31 +214,26 @@ export interface UsdTotal {
  * (1 unit of foreign currency = N USD) — there is no live-rate source since
  * this app makes no network calls beyond loading itself. A currency with no
  * rate set is excluded from the total and reported in `missingRates` rather
- * than silently treated as 1:1 with USD.
+ * than silently treated as 1:1 with USD. An expense with its own card charge
+ * needs no rate.
  *
  * Each expense is rounded to the cent before it is added, because the PDF
  * prints each one: someone adding up its "In USD" column gets this total.
  */
-export function usdTotal(
-  expenses: { amount: number; currency: string }[],
-  exchangeRates: Record<string, number> | undefined,
-): UsdTotal {
+export function usdTotal(expenses: Convertible[], exchangeRates: Record<string, number> | undefined): UsdTotal {
   let total = 0
-  const missingRates = new Set<string>()
+  const missing = new Map<string, number>()
   for (const e of expenses) {
-    const currency = currencyOf(e.currency)
-    if (currency === 'USD') {
-      total += e.amount
-      continue
-    }
-    const rate = exchangeRates?.[currency]
-    if (rate === undefined || !Number.isFinite(rate) || rate <= 0) {
-      missingRates.add(currency)
-      continue
-    }
-    total += roundMoney(withoutNoise(e.amount * rate), 2)
+    const usd = inUsd(e, e.amount, exchangeRates)
+    if (usd === null) missing.set(currencyOf(e.currency), (missing.get(currencyOf(e.currency)) ?? 0) + 1)
+    else total += usd
   }
-  return { total, missingRates: [...missingRates].sort() }
+  const missingRates = [...missing.keys()].sort()
+  const charged = new Set(expenses.filter((e) => cardCharge(e) !== null).map((e) => currencyOf(e.currency)))
+  const leftOut = missingRates.map((c) =>
+    charged.has(c) ? `${missing.get(c)} ${c} expense${missing.get(c) === 1 ? '' : 's'}` : c,
+  )
+  return { total, missingRates, leftOut }
 }
 
 export function newId(): string {

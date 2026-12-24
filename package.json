@@ -1,7 +1,7 @@
 {
   "name": "receipts-express",
   "private": true,
-  "version": "1.34.6",
+  "version": "1.45.1",
   "description": "Scan receipts, organize expense reports, export polished PDFs.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
@@ -14,6 +14,7 @@
     "prebuild": "npm run prepare-assets",
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:old-address": "tsc -b && vite build --config vite.old-address.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "test": "vitest run"
