@@ -4,10 +4,10 @@
 
 | System | Owns |
 |---|---|
-| GitHub Actions (`.github/workflows/deploy.yml`) | typecheck, tests, `npm audit` (blocking at `high`), deploy of the page at the app's first address |
+| GitHub Actions (`.github/workflows/deploy.yml`) | commit-identity check on pull requests, typecheck, tests, `npm audit` (blocking at `high`), deploy of the page at the app's first address |
 | Jenkins (`Jenkinsfile`) | commit-identity check, secrets scanning (working tree and history), SAST, workflow auditing, Dockerfile linting, supply-chain scanning, and (main-branch-only) SBOM generation |
 
-The two overlap in one place, on purpose: `npm audit` in GitHub Actions and osv-scanner in Jenkins both check the lockfile for known vulnerabilities, against different databases. GitHub Actions also runs `test` once a day on a schedule, so a new advisory against a dependency already on `main` is noticed without a push.
+The two overlap in two places, on purpose. `npm audit` in GitHub Actions and osv-scanner in Jenkins both check the lockfile for known vulnerabilities, against different databases. Both also check commit identity on a pull request, by the same rule: Jenkins never builds a pull request from a fork, so the copy in GitHub Actions is the one an outside contributor sees. GitHub Actions also runs `test` once a day on a schedule, so a new advisory against a dependency already on `main` is noticed without a push.
 
 ## Pipeline stages
 
