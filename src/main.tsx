@@ -12,9 +12,11 @@ import { fetchReaderEarly } from './readerSetup'
 import { DB_VERSION_CHANGE_EVENT } from './db'
 import './styles.css'
 import { applySeason } from './season'
+import { setUpScroller } from './scroller'
 
 // Holiday decorations, for those who turned them on, before the first paint (src/season.ts).
 applySeason()
+setUpScroller()
 
 // StorageWarning requests durable storage (navigator.storage.persist) on mount
 // and, if it isn't granted and the user has data, warns about the eviction risk.

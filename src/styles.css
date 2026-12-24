@@ -100,6 +100,19 @@ body {
   overflow-x: clip;
 }
 
+/* The app installed on an iPhone scrolls in #root; src/scroller.ts says why. */
+.scrolls-in-root,
+.scrolls-in-root body {
+  height: 100%;
+  overflow: hidden;
+}
+
+.scrolls-in-root #root {
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
 @media (min-width: 641px) {
   /* Scoped under .app so this outranks each bar's own padding further down. */
   .app .topbar,

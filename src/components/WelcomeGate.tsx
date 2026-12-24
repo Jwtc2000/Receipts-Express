@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { hasSavedReports, mayBeNewVisitor } from '../welcome'
+import { scrollToTop } from '../scroller'
 import Welcome from './Welcome'
 
 /**
@@ -26,7 +27,7 @@ export default function WelcomeGate({ children }: { children: ReactNode }) {
     return (
       <Welcome
         onStart={() => {
-          window.scrollTo(0, 0)
+          scrollToTop()
           setStage('app')
         }}
       />

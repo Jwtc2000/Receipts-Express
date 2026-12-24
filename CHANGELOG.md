@@ -8,6 +8,17 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.46.2] - 2026-12-24
+
+### Fixed
+- In the app installed on an iPhone Duo, the Add Expense and Add many buttons
+  could slide up over the receipts and stay there, and the green header could
+  slide away. Both now stay where they belong.
+
+### Changed
+- In the app installed on an iPhone, a screen you open starts at its top, and
+  going back returns to where you were.
+
 ## [1.46.1] - 2026-12-24
 
 ### Fixed
