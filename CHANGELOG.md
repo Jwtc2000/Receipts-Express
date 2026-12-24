@@ -8,6 +8,12 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.46.1] - 2026-12-24
+
+### Fixed
+- On an iPhone held sideways, Safari could draw a field's label larger than the
+  others beside it. All labels are now the same size.
+
 ## [1.46.0] - 2026-12-24
 
 ### Changed
