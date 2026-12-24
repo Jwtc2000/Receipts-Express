@@ -396,14 +396,13 @@ export default function ReportView({ reportId, onBack, onAddExpense, onAddMany, 
   return (
     <>
       <header className="topbar">
-        <HeaderPlanes />
         <button className="icon-btn" onClick={onBack} aria-label="Back to reports">
           <Icon name="chevron-left" size={22} />
         </button>
         {/* The report's name is the page heading below the bar, where it has
             the width to be read in full. In the bar it was cut to
             "Memphi…" on a 390px phone, and at 320px the bar wrapped. */}
-        <span className="topbar-spacer" />
+        <HeaderPlanes />
         {expenses.length > 0 && (
           <button
             className="icon-btn"

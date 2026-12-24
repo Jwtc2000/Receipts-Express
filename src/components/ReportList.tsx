@@ -405,12 +405,12 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
   return (
     <>
       <header className="topbar">
-        <HeaderPlanes />
         <div className="topbar-title">
           <h1 className="logo-heading" title="Fareleaf">
             <LogoTitle />
           </h1>
         </div>
+        <HeaderPlanes />
         <button
           className="icon-btn"
           aria-label={searchOpen ? 'Close search' : 'Search expenses'}

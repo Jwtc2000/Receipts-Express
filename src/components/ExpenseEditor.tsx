@@ -1058,11 +1058,11 @@ export default function ExpenseEditor({
   return (
     <>
       <header className="topbar">
-        <HeaderPlanes />
         <button className="icon-btn" onClick={handleBack} aria-label="Back">
           <Icon name="chevron-left" size={22} />
         </button>
         <h1>{expenseId ? 'Edit Expense' : 'New Expense'}</h1>
+        <HeaderPlanes />
         {/* Enabled whatever the draft looks like — the two remaining disabled
             states are transient (a save in flight, a file still being
             processed), not a judgement on what has been typed. save() checks
