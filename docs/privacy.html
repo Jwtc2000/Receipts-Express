@@ -273,7 +273,7 @@
       <h2><span class="num">1.</span>What this policy covers</h2>
       <p>
         This policy covers the Fareleaf web app (formerly Receipts Express), an installable Progressive Web App
-        served at fareleaf.com and, at its original address, from GitHub Pages. It is provided by <strong>Jordan Campbell</strong> ("the
+        served at fareleaf.com. It is provided by <strong>Jordan Campbell</strong> ("the
         author"), an individual resident in the State of Washington, United States. It is an
         independent personal project, not a service operated by or on behalf of any employer
         or organization.
@@ -442,9 +442,9 @@
     <section>
       <h2><span class="num">6.</span>The one network interaction: loading the app</h2>
       <p>
-        The app has two addresses, each with its own host. fareleaf.com is hosted by
-        <strong>Cloudflare</strong>; the original address, jwtc2000.github.io/Receipts-Express,
-        is hosted on <strong>GitHub Pages</strong>. When you open or update the app, your
+        The app is served from fareleaf.com, hosted by <strong>Cloudflare</strong>. Its original
+        address, jwtc2000.github.io/Receipts-Express, is hosted on <strong>GitHub Pages</strong>
+        and now only sends you to fareleaf.com. When you open or update the app, your
         browser fetches its files from the host of the address you use, and that host — like
         any web host — necessarily sees the ordinary details of the request: your IP address,
         your browser's user agent, and the time. That handling is governed by
@@ -472,9 +472,8 @@
       </p>
       <p>
         <strong>What it does not do.</strong> The policy is delivered in a <code>&lt;meta&gt;</code>
-        tag, because GitHub Pages cannot send custom response headers, so it does not govern
-        top-level navigation — a compromised dependency could still navigate the page
-        elsewhere. A <code>&lt;meta&gt;</code> policy also reaches only the document that carries
+        tag, and does not govern top-level navigation — a compromised dependency could still
+        navigate the page elsewhere. A <code>&lt;meta&gt;</code> policy also reaches only the document that carries
         it, so each document needs its own. The app's document has one, and the standalone pages
         under <code>docs/</code>, including this one, now carry one too: the build derives a
         policy per page from the same source as the app's and injects it as the page is copied,
@@ -547,12 +546,12 @@
       </p>
       <p>
         That sandbox is scoped to a web address, not to an app: anything else served from the
-        same address shares this storage and can read it. GitHub Pages puts every project of an
-        account at one address, each under its own path, so another page published there is a
-        neighbour of this app's data rather than a stranger to it. The path does not separate
-        them — only a different address would. fareleaf.com is such an address, and serves only
-        this app. It also means the two addresses do not share data: receipts saved at one do
-        not appear at the other unless you move them with a backup file.
+        same address shares this storage and can read it. fareleaf.com serves only this
+        app. The app's original address was on GitHub Pages, which puts every project of an
+        account at one address, so another page published there could read receipts still saved
+        there. Those stay in your browser until you clear them, and do not appear at
+        fareleaf.com by themselves: open the original address to back them up, then restore the
+        file at fareleaf.com.
       </p>
       <p>
         Anyone with access to your unlocked device and browser profile can open the app and

@@ -1,0 +1,36 @@
+body {
+  margin: 0;
+  background: #faf6ee;
+  color: #1c2b22;
+  font: 1.0625rem/1.5 system-ui, sans-serif;
+}
+main {
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: 3rem 1.5rem;
+}
+h1 {
+  color: #14532d;
+  font-size: 1.6rem;
+}
+button,
+#go {
+  display: inline-block;
+  padding: 0.75rem 1.25rem;
+  border: 1px solid #14532d;
+  border-radius: 0.6rem;
+  font: inherit;
+  font-weight: 600;
+}
+button {
+  background: #14532d;
+  color: #fff;
+  cursor: pointer;
+}
+#go {
+  color: #14532d;
+  text-decoration: none;
+}
+[hidden] {
+  display: none;
+}
