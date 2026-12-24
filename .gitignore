@@ -3,6 +3,7 @@ public/tesseract
 public/pdfjs
 public/fonts
 dist
+dist-old-address
 dev-dist
 .wrangler
 *.local

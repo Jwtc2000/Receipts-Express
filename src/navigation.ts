@@ -5,7 +5,7 @@
  * on the report or expense that was open.
  *
  * The hash is used rather than a path: the app is served from a static host
- * (GitHub Pages) that knows only index.html, and the service worker's
+ * that knows only index.html, and the service worker's
  * navigation fallback covers the root alone.
  */
 export type View =

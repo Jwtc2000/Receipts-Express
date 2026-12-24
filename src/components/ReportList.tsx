@@ -46,6 +46,7 @@ import {
 import { addProject, getProfile, removeProject, saveProfile, type Profile } from '../profile'
 import { expenseMatches } from '../search'
 import { dropDraft, listDrafts, type KeptDraft } from '../draftStore'
+import { feedbackHref } from '../feedback'
 import { inWebKitTab, shouldInstallFirst } from '../welcome'
 import { useModal } from '../hooks/useModal'
 import { usePresence, DRAWER_EXIT_MS } from '../hooks/usePresence'
@@ -666,6 +667,21 @@ export default function ReportList({ dataVersion, onOpenReport, onEditExpense, o
                 <p className="muted">
                   Lights, snow and a greeting on the app's screens from November 15 to January 6.
                   Exported PDFs never show them.
+                </p>
+              </DrawerSection>
+
+              <ArrowDivider />
+
+              <DrawerSection title="Feedback">
+                <p>
+                  Something not working, or missing?{' '}
+                  <a className="drawer-link" href={feedbackHref()}>
+                    Send feedback
+                  </a>
+                </p>
+                <p className="muted">
+                  Opens an email in your mail app, with the app's version in the subject. Leave out receipts you don't want
+                  to share.
                 </p>
               </DrawerSection>
 

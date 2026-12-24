@@ -8,7 +8,7 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
-## [1.44.0] - 2026-12-23
+## [1.44.0] - 2026-12-24
 
 ### Added
 - **A gentle weekly nudge to back up.** Once a week, if you've added expenses
@@ -21,6 +21,35 @@ merge to `main` that changes app behavior gets a version bump and a tag.
 - The Backup card at the end of the home screen no longer turns orange, and it
   stays there after "Not now", with Restore on it, instead of disappearing.
 - In a Safari tab, the reminder about Safari clearing saved data is unchanged.
+
+## [1.43.1] - 2026-12-24
+
+### Fixed
+- The license and the third-party notices on fareleaf.com showed stray
+  characters in place of curly quotes and dashes. Both are now sent as UTF-8.
+  The files themselves have not changed.
+
+## [1.43.0] - 2026-12-24
+
+### Added
+- **Send feedback.** A link in the menu, and on the screen shown after an error,
+  opens an email to feedback@fareleaf.com in your own mail app, with the app's
+  version in the subject. The app itself still sends nothing.
+
+### Changed
+- The privacy policy names that address and says what happens to an email sent
+  to it.
+
+## [1.42.1] - 2026-12-23
+
+### Changed
+- **The original address now sends people to fareleaf.com.** An installed copy
+  from there shows "A new version is ready"; after Refresh, or the next time it
+  is opened, it goes to fareleaf.com. If reports are still saved at the original
+  address, that page stays open and offers a backup first. Nothing saved there
+  is deleted.
+- The privacy policy and the terms name fareleaf.com as the only address of the
+  app.
 
 ## [1.42.0] - 2026-12-23
 
