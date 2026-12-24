@@ -8,6 +8,22 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.46.2] - 2026-12-24
+
+### Fixed
+- The third-party notices listed the Inter and Outfit fonts at 5.3.0, where
+  5.3.2 and 5.3.1 ship, and named a folder for the text reader that the build
+  no longer makes. A test now compares every version in the notices with what
+  is installed.
+- The terms said about ten third-party components were still marked as
+  undetermined in the notices. One is: the English language data for the text
+  reader. Nothing else in the terms changes, so they are not asked for again.
+
+### Added (internal)
+- A test fails if a package that ships declares a license outside MIT, ISC,
+  BSD, Zlib and Apache 2.0, such as one from the GPL family, which does not
+  allow the app's no-selling condition.
+
 ## [1.46.1] - 2026-12-24
 
 ### Fixed
