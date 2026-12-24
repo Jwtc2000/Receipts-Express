@@ -1384,6 +1384,17 @@ body {
   background: var(--accent-light);
 }
 
+/* The weekly ask for a backup, at the top of the home screen. Green, because
+   nothing is wrong. */
+.backup-card.nudge {
+  margin: 0 0 18px;
+  background: var(--green-light);
+}
+
+.backup-card.nudge .muted {
+  color: var(--text);
+}
+
 /* The grey .muted text is 4.15:1 on the orange tint, under the 4.5:1 that
    body text needs. */
 .backup-card.stale .muted {

@@ -8,6 +8,20 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.44.0] - 2026-12-24
+
+### Added
+- **A gentle weekly nudge to back up.** Once a week, if you've added expenses
+  since your last backup, the Backup card moves to the top of the home screen
+  and asks. This includes the Home Screen app, which had no reminder at the top
+  of the screen. "Not now" puts it away for a week. If you've never made a
+  backup, it first asks a week after your first expense.
+
+### Changed
+- The Backup card at the end of the home screen no longer turns orange, and it
+  stays there after "Not now", with Restore on it, instead of disappearing.
+- In a Safari tab, the reminder about Safari clearing saved data is unchanged.
+
 ## [1.43.1] - 2026-12-24
 
 ### Fixed
