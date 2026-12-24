@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { BACKED_UP_EVENT, BackupTooLargeError, backupResult, exportBackup, lastBackupAt } from '../backup'
 import { listAllExpenses } from '../db'
-import { isInstalled } from '../welcome'
+import { inWebKitTab } from '../welcome'
 
 const SNOOZE_KEY = 'br.storageWarningDismissedAt'
-// Matches WARNING_SNOOZE_MS in src/backup.ts. The week this reminder is about
-// is the limit: anything longer would span two of them, and receipts could be
+// Shorter than the weekly nudge on the home screen (backupNudgeDue in
+// src/backup.ts), which stands in for this everywhere else. The week this
+// reminder is about is the limit: anything longer would span two of them, and receipts could be
 // cleared without the reminder ever reappearing. A backup counts the same as
 // "Not now", because receipts added after it are not in it.
 const QUIET_MS = 5 * 24 * 60 * 60 * 1000
@@ -18,15 +19,6 @@ const QUIET_MS = 5 * 24 * 60 * 60 * 1000
 // mounted beside App rather than inside it, so it can't watch report state.
 // The poll stops for good the first time the count is non-zero.
 const RECHECK_MS = 30 * 1000
-
-/**
- * Safari, and every browser on iPhone and iPad, is WebKit. Only WebKit deletes
- * a site's saved data for not being visited; other browsers clear it only when
- * the device runs short of space, which the Backup card covers.
- */
-function isWebKit(): boolean {
-  return navigator.vendor.startsWith('Apple')
-}
 
 function quiet(): boolean {
   // localStorage can throw when site data is blocked. Treat that as not
@@ -44,7 +36,8 @@ function quiet(): boolean {
  * tracking prevention deletes a site's script-written data after seven days of
  * browser use without a tap on the site. Home Screen and Dock apps are exempt
  * (webkit.org/blog/11338). So this reminder is only for someone in a WebKit
- * browser tab, with receipts saved and no backup in the last few days.
+ * browser tab, with receipts saved and no backup in the last few days. Everyone
+ * else gets the weekly nudge on the home screen (ReportList.tsx) instead.
  *
  * navigator.storage.persist() being granted does not hide it: that protects
  * against clearing for space, and WebKit does not say it stops the seven-day
@@ -84,7 +77,7 @@ export default function StorageWarning() {
       if (!quiet()) setShow(true)
     }
 
-    if (isWebKit() && !isInstalled() && !quiet()) {
+    if (inWebKitTab() && !quiet()) {
       // Nothing saved yet is no reason to stop: a first-time user scans their
       // first receipt minutes after this ran.
       timer = setInterval(() => void checkForData(), RECHECK_MS)
