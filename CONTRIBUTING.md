@@ -6,9 +6,10 @@ may say no to good work that I can't maintain.
 ## The license, up front
 
 Fareleaf's code is public, but it is not "open source": nobody else may sell it (see
-[LICENSE](./LICENSE)). What you contribute comes in under the plain
-[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), without the no-selling condition,
-and I publish it as part of the project under the project's license.
+[LICENSE](./LICENSE)). What you send for inclusion, in a pull request or in an issue, comes in under
+the plain [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), without the no-selling
+condition, and I publish it as part of the project under the project's license. That covers a
+typed-out receipt or a list of receipt words as much as code.
 
 You keep your copyright and can reuse your own work anywhere. I may change the project's license or
 sell a version later, and that could include your contribution. If that doesn't sit right with you, a
@@ -25,7 +26,8 @@ Everything on GitHub is public, and copies can outlast a deletion.
   card digits. Keep the layout, the wording and the way numbers and dates are written.
 - Take screenshots from a made-up report.
 
-I delete issues that show real personal details. Report security problems
+I delete issues that show real personal details. I can't delete a pull request, only hide it, so never
+put real data in one. Report security problems
 [privately](https://github.com/Jwtc2000/Receipts-Express/security/advisories/new), not in an issue.
 
 ## What helps
@@ -36,6 +38,8 @@ I delete issues that show real personal details. Report security problems
 - **Small fixes with a test.** No need to ask first.
 
 **Open an issue first** for a new feature or a new dependency. For a dependency, name its license.
+MIT, BSD, ISC and Apache 2.0 are fine, and anything else needs asking first. Licenses in the GPL family
+don't fit, because they forbid adding a condition like the no-selling one.
 
 **I will decline**
 
@@ -59,6 +63,10 @@ I delete issues that show real personal details. Report security problems
    Apache 2.0 here. A name you go by and your no-reply address are enough.
 4. Fill in the pull request template.
 
+I can't merge a pull request until the Apache 2.0 box in the template is ticked and every commit is
+signed off. GitHub's own terms otherwise treat a contribution as made under the repository's license,
+and here that includes the no-selling condition.
+
 GitHub's checks may wait for me to start them. Pull requests from forks can't get every required check,
 so once I've reviewed yours I copy it to a branch here, merge it from there, and close yours with a
 link. The merged commit names you as co-author, and I credit you in the [changelog](./CHANGELOG.md) if
@@ -77,6 +85,7 @@ AI help is fine. I use it on this project too. If you submit it, you answer for 
 - Say that AI helped, and with what. No product names are needed.
 - Be able to explain the change, and say what you tested yourself.
 - Don't list AI tools as authors or co-authors, or link to chats.
+- The sign-off is your own statement. Don't let an AI tool add it for you.
 
 I close unchecked bulk output, and bug reports nobody has reproduced, without a long reply.
 
