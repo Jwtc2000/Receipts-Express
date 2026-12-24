@@ -47,3 +47,4 @@ body:
         - label: I changed the shop, address, date, amounts, names and card digits, and attached no picture of a real receipt.
           required: true
         - label: This sample may be used in the project's tests under the Apache License 2.0.
+          required: true
