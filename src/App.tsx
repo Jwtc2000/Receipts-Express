@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import ReportList from './components/ReportList'
 import ReportView from './components/ReportView'
@@ -10,6 +10,7 @@ import { closeTopLayer, onLayerOpened, openLayers } from './layers'
 import { useBatch } from './hooks/useBatch'
 import { deleteExpense, deleteReport, listExpenses, restoreSnapshot, snapshotExpense, snapshotReport, type Snapshot } from './db'
 import { DEPTH, hashForView, parentView, sameView, viewFromHash, type View } from './navigation'
+import { rememberScroll, restoreScroll } from './scroller'
 import { confirmDiscard, hasUnsavedWork, isDiscardConfirmed } from './unsavedWork'
 
 export type { View } from './navigation'
@@ -53,6 +54,12 @@ function stackFor(view: View): View[] {
 export default function App() {
   const [view, setViewState] = useState<View>(() => viewFromHash(window.location.hash))
   const viewRef = useRef(view)
+  // Whether the screen showing was come back to; null for the first one.
+  const cameBack = useRef<boolean | null>(null)
+  const address = hashForView(view)
+  useLayoutEffect(() => {
+    if (cameBack.current !== null) restoreScroll(address, cameBack.current)
+  }, [address])
   // The app's own picture of the history entries it made, and which is current.
   const entries = useRef<View[]>([])
   const index = useRef(0)
@@ -86,6 +93,10 @@ export default function App() {
   const show = useCallback((next: View, afterUpdate?: () => void) => {
     const previous = viewRef.current
     viewRef.current = next
+    if (!sameView(previous, next)) {
+      rememberScroll(hashForView(previous))
+      cameBack.current = DEPTH[next.name] < DEPTH[previous.name]
+    }
     const apply = () => {
       setViewState(next)
       afterUpdate?.()

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { addLayer } from '../layers'
+import { scrollLockTarget } from '../scroller'
 
 /**
  * Everything inside the surface that Tab can reach. Written as a selector
@@ -153,14 +154,15 @@ export function useModal<T extends HTMLElement = HTMLElement>(
 
   useEffect(() => {
     if (!open || !modal) return
+    const target = scrollLockTarget()
     if (scrollLocks === 0) {
-      scrollLockRestore = document.body.style.overflow
-      document.body.style.overflow = 'hidden'
+      scrollLockRestore = target.style.overflow
+      target.style.overflow = 'hidden'
     }
     scrollLocks++
     return () => {
       scrollLocks--
-      if (scrollLocks === 0) document.body.style.overflow = scrollLockRestore
+      if (scrollLocks === 0) target.style.overflow = scrollLockRestore
     }
   }, [open, modal])
 
