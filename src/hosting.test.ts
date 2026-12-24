@@ -36,6 +36,10 @@ describe('builds for a domain and for a path', () => {
     // The service worker has no policy but this one.
     expect(headers).toMatch(/^\/\*\n {2}Content-Security-Policy: connect-src 'self';/)
     expect(headers).toContain('Strict-Transport-Security: max-age=')
+    // The license has curly quotes and the notices have dashes. Sent without a
+    // character set, a browser shows stray characters in their place.
+    expect(headers).toContain('\n/LICENSE.txt\n  Content-Type: text/plain; charset=utf-8\n')
+    expect(headers).toContain('\n/THIRD_PARTY_NOTICES.md\n  Content-Type: text/markdown; charset=utf-8\n')
     // A shared link shows a picture only if the address in the page is a real file.
     const page = readFileSync(join(outDir, 'index.html'), 'utf-8')
     const image = /property="og:image" content="https:\/\/fareleaf\.com\/([^"]+)"/.exec(page)?.[1]
