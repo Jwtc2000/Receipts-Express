@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react'
+import { feedbackHref } from '../feedback'
 import { backupResult, exportBackup } from '../backup'
 
 interface Props {
@@ -56,6 +57,9 @@ export default class ErrorBoundary extends Component<Props, State> {
             Back up now
           </button>
         </div>
+        <p>
+          <a href={feedbackHref()}>Tell us what happened</a> by email, so it can be fixed.
+        </p>
         {this.state.backupNote && <p className="muted">{this.state.backupNote}</p>}
       </main>
     )
