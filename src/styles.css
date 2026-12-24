@@ -123,8 +123,8 @@ body {
     max(12px, env(safe-area-inset-left, 0px));
   background: var(--green-dark);
   color: #fff;
-  /* White on the green is 9:1. The shadow is for the .topbar-plane glyphs,
-     which drift behind the text and lighten whatever they pass over. */
+  /* White on the green is 9:1. The shadow is for the holiday snow, which falls
+     behind the title and lightens whatever it passes. */
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
@@ -132,195 +132,80 @@ body {
   flex-shrink: 0;
 }
 
+/* The travelling glyphs (HeaderPlanes in decorative.tsx). The layer is an item
+   in the header's row, between the title and the buttons, and takes whatever
+   width they leave, so a glyph never passes behind either of them. With a
+   basis of 0 it can also give up all of its width, and never wraps the bar. */
 .topbar-planes {
-  /* inset: 0 already confines this exactly to the topbar's box, so it
-     never needs `overflow: hidden` on .topbar itself — which would
-     otherwise clip the export dropdown and other absolutely-positioned
-     menus that intentionally extend below the header. overflow: hidden
-     lives here instead, scoped to just this layer, to clip glyphs as
-     they enter/exit past the header's left and right edges.
-
-     container-type: size lets the flight paths below be written in cqw/cqh,
-     fractions of this layer's own width and height, so each glyph can be
-     moved with transform alone. The paths used to animate left and top,
-     which re-runs layout on every frame for as long as the header is on
-     screen; a transform is composited and costs the main thread nothing. */
-  position: absolute;
-  inset: 0;
+  position: relative;
   z-index: -1;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
   overflow: hidden;
   pointer-events: none;
-  container-type: size;
-  /* Glyphs fade in and out at the edges instead of being cut off by them. */
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+  /* Glyphs fade in after the title and out before the buttons. */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 32px, #000 calc(100% - 32px), transparent);
 }
 
-.topbar-plane {
+/* Two copies of the row, moved by one copy's width: half of its own. The even
+   spacing is part of each glyph's own box, so the halves are identical. All of
+   the motion is transform, which is composited and costs the main thread
+   nothing. */
+.topbar-planes-row {
   position: absolute;
   left: 0;
   top: 0;
-  width: 14px;
-  height: 14px;
-  color: #fff;
-  opacity: 0.3;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  height: 100%;
+  animation: planes-travel 38s linear infinite;
   will-change: transform;
 }
 
+.topbar-plane {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-inline: 27px;
+  color: var(--green-light);
+  opacity: 0.52;
+}
+
+/* A gentle rise and fall, each glyph opposite to its neighbours. */
 .topbar-plane svg {
   display: block;
   width: 100%;
   height: 100%;
+  animation: plane-bob 3.2s ease-in-out infinite alternate;
 }
 
-.topbar-plane-a {
-  width: 15px;
-  height: 15px;
-  animation-name: plane-fly-a;
-  animation-duration: 17s;
-  animation-delay: -4s;
+.topbar-plane:nth-child(even) svg {
+  animation-delay: -3.2s;
 }
 
-.topbar-plane-b {
-  width: 13px;
-  height: 13px;
-  animation-name: plane-fly-b;
-  animation-duration: 21s;
-  animation-delay: -11s;
-}
-
-.topbar-plane-c {
-  width: 13px;
-  height: 13px;
-  animation-name: plane-fly-c;
-  animation-duration: 25s;
-  animation-delay: -18s;
-}
-
-.topbar-plane-d {
-  width: 15px;
-  height: 15px;
-  animation-name: plane-fly-d;
-  animation-duration: 23s;
-  animation-delay: -7s;
-}
-
-.topbar-plane-e {
-  width: 13px;
-  height: 13px;
-  animation-name: plane-fly-e;
-  animation-duration: 27s;
-  animation-delay: -15s;
-}
-
-.topbar-plane-f {
-  width: 14px;
-  height: 14px;
-  animation-name: plane-fly-f;
-  animation-duration: 20s;
-  animation-delay: -2s;
-}
-
-.topbar-plane-g {
-  width: 12px;
-  height: 12px;
-  animation-name: plane-fly-g;
-  animation-duration: 24s;
-  animation-delay: -9s;
-}
-
-.topbar-plane-h {
-  width: 14px;
-  height: 14px;
-  animation-name: plane-fly-h;
-  animation-duration: 28s;
-  animation-delay: -22s;
-}
-
-/* Plane, left to right, gently rising */
-@keyframes plane-fly-a {
+@keyframes planes-travel {
   from {
-    transform: translate(-8cqw, 62cqh) rotate(88deg);
+    transform: translateX(-50%);
   }
   to {
-    transform: translate(108cqw, 42cqh) rotate(88deg);
+    transform: translateX(0);
   }
 }
 
-/* Coffee, right to left, gently descending */
-@keyframes plane-fly-b {
+@keyframes plane-bob {
   from {
-    transform: translate(108cqw, 22cqh);
+    transform: translateY(-5px);
   }
   to {
-    transform: translate(-8cqw, 38cqh);
-  }
-}
-
-/* Fuel, steep diagonal, bottom left to top right */
-@keyframes plane-fly-c {
-  from {
-    transform: translate(-8cqw, 80cqh);
-  }
-  to {
-    transform: translate(108cqw, 4cqh);
-  }
-}
-
-/* Car, right to left, facing its direction of travel */
-@keyframes plane-fly-d {
-  from {
-    transform: translate(108cqw, 70cqh) scaleX(-1);
-  }
-  to {
-    transform: translate(-8cqw, 52cqh) scaleX(-1);
-  }
-}
-
-/* Bed, left to right, gently descending */
-@keyframes plane-fly-e {
-  from {
-    transform: translate(-8cqw, 12cqh);
-  }
-  to {
-    transform: translate(108cqw, 28cqh);
-  }
-}
-
-/* Plane, right to left, climbing */
-@keyframes plane-fly-f {
-  from {
-    transform: translate(108cqw, 80cqh) rotate(-80deg);
-  }
-  to {
-    transform: translate(-8cqw, 14cqh) rotate(-80deg);
-  }
-}
-
-/* Coffee, left to right, flat */
-@keyframes plane-fly-g {
-  from {
-    transform: translate(-8cqw, 46cqh);
-  }
-  to {
-    transform: translate(108cqw, 46cqh);
-  }
-}
-
-/* Car, right to left, flat */
-@keyframes plane-fly-h {
-  from {
-    transform: translate(108cqw, 62cqh) scaleX(-1);
-  }
-  to {
-    transform: translate(-8cqw, 62cqh) scaleX(-1);
+    transform: translateY(5px);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .topbar-plane,
+  .topbar-planes-row,
   .topbar-snow {
     display: none;
   }
@@ -332,12 +217,10 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  /* Headings in this bar have to grow, or the controls after them bunch up
-     against the title instead of sitting at the far edge — which is what the
-     expense editor's heading did, being the one that matched no rule granting
-     it flex. min-width:0 because flex items default to min-width:auto and
-     would otherwise refuse to ellipsize. */
-  flex: 1 1 auto;
+  /* As wide as its words: .topbar-planes after it takes the rest of the bar,
+     which keeps the controls at the far edge. min-width:0 because flex items
+     default to min-width:auto and would otherwise refuse to ellipsize. */
+  flex: 0 1 auto;
   min-width: 0;
 }
 
@@ -345,7 +228,7 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
 }
 
@@ -1384,6 +1267,17 @@ body {
   background: var(--accent-light);
 }
 
+/* The weekly ask for a backup, at the top of the home screen. Green, because
+   nothing is wrong. */
+.backup-card.nudge {
+  margin: 0 0 18px;
+  background: var(--green-light);
+}
+
+.backup-card.nudge .muted {
+  color: var(--text);
+}
+
 /* The grey .muted text is 4.15:1 on the orange tint, under the 4.5:1 that
    body text needs. */
 .backup-card.stale .muted {
@@ -1616,10 +1510,6 @@ body {
 }
 
 /* ---- Report heading: the name in full, and what the trip is ---- */
-
-.topbar-spacer {
-  flex: 1;
-}
 
 .report-heading {
   padding: 14px 16px 10px;
@@ -2366,6 +2256,14 @@ body {
    glyphs. One tile height (60px) of travel loops seamlessly, and it moves by
    transform alone. Hidden under reduced motion, with the glyphs: standing
    still, the flakes read as stray marks. */
+.topbar-snow-layer {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .topbar-snow {
   position: absolute;
   left: 0;
@@ -2386,11 +2284,6 @@ body {
   to {
     transform: translateY(60px);
   }
-}
-
-/* A season's glyphs read a little brighter than the travel ones. */
-:root[data-season] .topbar-plane {
-  opacity: 0.4;
 }
 
 .season-greeting {

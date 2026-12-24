@@ -266,11 +266,97 @@ describe('backing up', () => {
     await waitFor(() => expect(backupNote()).toHaveTextContent('Backup failed — try again'))
   })
 
-  it('warns when there is data and no backup, and "Not now" puts the warning off', async () => {
+  it('offers a backup at the end of the list without asking for one when there is none', async () => {
     await renderList({ reports: [SAMPLE_REPORT], expenses: SAMPLE_EXPENSES })
-    expect(screen.getByRole('heading', { name: 'Back up your receipts' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Backup' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument()
+  })
+})
+
+describe('the weekly backup nudge', () => {
+  const DAY = 24 * 60 * 60 * 1000
+  const ago = (days: number) => Date.now() - days * DAY
+  const ASK = 'Time for a weekly backup?'
+  const added = (...days: number[]) => days.map((d, i) => ({ ...SAMPLE_EXPENSES[i], createdAt: ago(d) }))
+  const asks = () => screen.queryByRole('heading', { name: ASK }) !== null
+  const list = (...days: number[]) => renderList({ reports: [SAMPLE_REPORT], expenses: added(...days) })
+
+  function browser({ vendor = 'Apple Computer, Inc.', installed = true } = {}) {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: installed && q === '(display-mode: standalone)' }))
+    vi.spyOn(navigator, 'vendor', 'get').mockReturnValue(vendor)
+  }
+
+  beforeEach(() => browser())
+  afterEach(() => vi.stubGlobal('matchMedia', undefined))
+
+  it.each([
+    ['the iPhone Home Screen app', {}],
+    ['a Chrome tab', { vendor: 'Google Inc.', installed: false }],
+  ])('asks above the reports in %s, counting what is new', async (_name, env) => {
+    browser(env)
+    localStorage.setItem('br.lastBackupAt', String(ago(8)))
+    await list(20, 3, 2)
+    const heading = screen.getByRole('heading', { name: ASK })
+    expect(heading.closest('section')).toHaveTextContent('2 expenses added since your last backup on')
+    const report = screen.getByText(SAMPLE_REPORT.name)
+    expect(heading.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Back up now' })).toHaveLength(1)
+  })
+
+  it('leaves a Safari tab to the reminder above the app', async () => {
+    browser({ installed: false })
+    await list(20)
+    expect(asks()).toBe(false)
+  })
+
+  it.each([
+    ['the last backup is under a week old', 6, [20, 1]],
+    ['nothing was added since the last backup', 30, [40, 31]],
+    ['there is no backup, but the first expense is under a week old', null, [6, 1]],
+  ])('does not ask when %s', async (_name, backup, days) => {
+    if (backup !== null) localStorage.setItem('br.lastBackupAt', String(ago(backup)))
+    await list(...days)
+    expect(asks()).toBe(false)
+    expect(screen.getByRole('button', { name: 'Back up now' })).toBeInTheDocument()
+  })
+
+  it('asks a week after the first expense when there is no backup', async () => {
+    await list(8, 1)
+    expect(screen.getByRole('heading', { name: ASK }).closest('section')).toHaveTextContent('No backup yet.')
+  })
+
+  it('stays away for a week after "Not now", with the card back in its usual place', async () => {
+    await list(20)
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
-    expect(screen.queryByRole('heading', { name: 'Back up your receipts' })).toBeNull()
+    expect(asks()).toBe(false)
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument()
+
+    cleanup()
+    localStorage.setItem('br.backupWarningDismissedAt', String(ago(6)))
+    await list(20)
+    expect(asks()).toBe(false)
+
+    cleanup()
+    localStorage.setItem('br.backupWarningDismissedAt', String(ago(8)))
+    await list(20)
+    expect(asks()).toBe(true)
+  })
+
+  it('stops asking once backed up, and says what happened in the same place', async () => {
+    await list(20)
+    fireEvent.click(screen.getByRole('button', { name: 'Back up now' }))
+    await waitFor(() => expect(backupNote()).toHaveTextContent('Backup file created — check it saved'))
+    expect(asks()).toBe(false)
+    expect(backupNote().closest('section')).toHaveClass('nudge')
+  })
+
+  it('asks when an app left open for a week is opened again', async () => {
+    localStorage.setItem('br.lastBackupAt', String(ago(6)))
+    await list(20, 1)
+    expect(asks()).toBe(false)
+    localStorage.setItem('br.lastBackupAt', String(ago(8)))
+    fireEvent(document, new Event('visibilitychange'))
+    expect(asks()).toBe(true)
   })
 })
 

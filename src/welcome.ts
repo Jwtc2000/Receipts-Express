@@ -11,6 +11,15 @@ export function isInstalled(): boolean {
 }
 
 /**
+ * A browser tab that deletes a site's saved data for not being visited. Safari,
+ * and every browser on iPhone and iPad, is WebKit, and only WebKit does this;
+ * other browsers clear data only when the device runs short of space.
+ */
+export function inWebKitTab(): boolean {
+  return navigator.vendor.startsWith('Apple') && !isInstalled()
+}
+
+/**
  * Safari on an iPhone or iPad, where an app added to the Home Screen keeps its
  * own data: receipts scanned in the browser first do not go with it.
  */

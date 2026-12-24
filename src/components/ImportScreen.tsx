@@ -119,11 +119,11 @@ export default function ImportScreen({ batch, onBack, onStop, onResume, onOpenRe
   return (
     <>
       <header className="topbar">
-        <HeaderPlanes />
         <button className="icon-btn" onClick={onBack} aria-label="Back">
           <Icon name="chevron-left" size={22} />
         </button>
         <h1>Add receipts</h1>
+        <HeaderPlanes />
       </header>
 
       <main className="content import">
