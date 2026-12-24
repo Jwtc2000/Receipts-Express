@@ -52,3 +52,30 @@ years. A change must not lose any of it, refuse to restore it, or quietly change
     `CHANGELOG.md` entry. MAJOR is for a breaking change to stored data or the backup format.
 12. **Before merging a change to `src/backup.ts`, `src/db.ts` or `src/types.ts`**, restore a backup made by
     the live version into the new build (`/verify`).
+
+## Before merging
+
+Every merge to `main` goes live on fareleaf.com by itself, and nothing reports a problem afterwards.
+
+13. **Both required checks are green, and the built app opens past the welcome page** with no errors in the
+    console.
+14. **Test the update, not only a new install.** Open the live version with receipts saved, serve the new
+    build at the same address, press Refresh, and check the receipts are there.
+15. **Scan, save, reopen and export one receipt.** For a change to scanning or photos, do it in Safari's
+    engine too, and ask for a check on a real iPhone.
+16. **One risky change at a time**, so that a rollback takes back one thing. A database version change (rule 8)
+    is released by itself.
+17. **A change to `UpdateBanner.tsx`, `main.tsx` or the service worker in `vite.config.ts`** also needs a
+    rollback tested: with the new build installed, serve the previous one and check it reaches the app. A build
+    that crashes at start shows no banner, and only closing and reopening the app replaces it.
+
+## Rolling back
+
+18. **Check the database version first** (rule 8). If it did not change, use Rollback on the last good version
+    under Deployments in Cloudflare, never Split versions. The person who runs the site decides this.
+19. **Then revert the change on `main` before merging anything else**, with a new, higher version number. Until
+    then the next merge puts the bad code back.
+20. **Keep a rollback short.** An older version drops fields it does not know when an expense is edited or a
+    newer backup is restored.
+21. **Never tell anyone to clear website data or reinstall the app.** Either can erase their receipts. They
+    close the app fully and open it, twice.

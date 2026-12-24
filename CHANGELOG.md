@@ -17,6 +17,38 @@ merge to `main` that changes app behavior gets a version bump and a tag.
   behind the logo and the buttons. A suitcase joins them, and the holiday
   icons move the same way.
 
+## [1.44.0] - 2026-12-24
+
+### Added
+- **A gentle weekly nudge to back up.** Once a week, if you've added expenses
+  since your last backup, the Backup card moves to the top of the home screen
+  and asks. This includes the Home Screen app, which had no reminder at the top
+  of the screen. "Not now" puts it away for a week. If you've never made a
+  backup, it first asks a week after your first expense.
+
+### Changed
+- The Backup card at the end of the home screen no longer turns orange, and it
+  stays there after "Not now", with Restore on it, instead of disappearing.
+- In a Safari tab, the reminder about Safari clearing saved data is unchanged.
+
+## [1.43.1] - 2026-12-24
+
+### Fixed
+- The license and the third-party notices on fareleaf.com showed stray
+  characters in place of curly quotes and dashes. Both are now sent as UTF-8.
+  The files themselves have not changed.
+
+## [1.43.0] - 2026-12-24
+
+### Added
+- **Send feedback.** A link in the menu, and on the screen shown after an error,
+  opens an email to feedback@fareleaf.com in your own mail app, with the app's
+  version in the subject. The app itself still sends nothing.
+
+### Changed
+- The privacy policy names that address and says what happens to an email sent
+  to it.
+
 ## [1.42.1] - 2026-12-23
 
 ### Changed

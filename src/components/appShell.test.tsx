@@ -19,6 +19,8 @@ vi.mock('../backup', async (importOriginal) => ({
 
 const { default: UpdateBanner } = await import('./UpdateBanner')
 const { default: GlobalErrorToast } = await import('./GlobalErrorToast')
+// Set by Vite at build time; the feedback link carries it.
+vi.stubGlobal('__APP_VERSION__', '0.0.0-test')
 const { default: ErrorBoundary } = await import('./ErrorBoundary')
 const unsaved = await import('../unsavedWork')
 
@@ -119,5 +121,9 @@ describe('ErrorBoundary', () => {
     expect(screen.getByRole('heading', { name: 'Something went wrong' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Back up now' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Tell us what happened' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^mailto:feedback@fareleaf\.com\?/),
+    )
   })
 })

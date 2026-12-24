@@ -194,6 +194,16 @@ function cloudflareFilesPlugin(): Plugin {
           '  X-Content-Type-Options: nosniff',
           '  Referrer-Policy: no-referrer',
           '',
+          // Both files hold characters outside ASCII and would otherwise be
+          // sent with no character set. A browser then reads them as
+          // Windows-1252, and the curly quotes around "Commons Clause" and
+          // "Sell" in the license arrive as stray characters.
+          '/LICENSE.txt',
+          '  Content-Type: text/plain; charset=utf-8',
+          '',
+          '/THIRD_PARTY_NOTICES.md',
+          '  Content-Type: text/markdown; charset=utf-8',
+          '',
         ].join('\n'),
       })
       this.emitFile({ type: 'asset', fileName: '_redirects', source: '/ /index.html 200\n' })
