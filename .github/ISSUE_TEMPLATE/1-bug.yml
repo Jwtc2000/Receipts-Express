@@ -1,0 +1,39 @@
+name: Bug or idea
+description: Something doesn't work, or could work better
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public.** Please don't add real receipts, reports, backup files or personal details, even blurred. Use a made-up report for screenshots.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, or what would you like?
+      description: For a bug, say what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it
+      description: Bugs only. Skip this for an idea.
+      placeholder: |
+        1. Open a report
+        2. Tap ...
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: iPhone 15, Safari, added to the Home Screen
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: In the app, under Menu, then About.
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Nothing real in here
+      options:
+        - label: I checked that this has no real receipts, names, addresses, card digits or backup files.
+          required: true
