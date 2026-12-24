@@ -853,15 +853,15 @@ describe('backupIsStale / shouldShowBackupWarning / dismissBackupWarning', () =>
     expect(shouldShowBackupWarning()).toBe(false)
   })
 
-  it('keeps the warning hidden within the 5-day snooze window', async () => {
+  it('keeps the warning hidden within the 7-day snooze window', async () => {
     const { shouldShowBackupWarning } = await import('./backup')
-    localStorage.setItem('br.backupWarningDismissedAt', String(Date.now() - 4 * DAY))
+    localStorage.setItem('br.backupWarningDismissedAt', String(Date.now() - 6 * DAY))
     expect(shouldShowBackupWarning()).toBe(false)
   })
 
-  it('shows the warning again once the 5-day snooze window elapses', async () => {
+  it('shows the warning again once the 7-day snooze window elapses', async () => {
     const { shouldShowBackupWarning } = await import('./backup')
-    localStorage.setItem('br.backupWarningDismissedAt', String(Date.now() - 6 * DAY))
+    localStorage.setItem('br.backupWarningDismissedAt', String(Date.now() - 8 * DAY))
     expect(shouldShowBackupWarning()).toBe(true)
   })
 

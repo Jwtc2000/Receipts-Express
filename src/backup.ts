@@ -589,9 +589,10 @@ export async function commitBackup(plan: BackupPlan): Promise<CommitResult> {
 export const BACKED_UP_EVENT = 'br-backed-up'
 
 const LAST_BACKUP_KEY = 'br.lastBackupAt'
-const STALE_AFTER_MS = 7 * 24 * 60 * 60 * 1000
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+const STALE_AFTER_MS = WEEK_MS
 const BACKUP_WARNING_DISMISSED_KEY = 'br.backupWarningDismissedAt'
-const WARNING_SNOOZE_MS = 5 * 24 * 60 * 60 * 1000
+const WARNING_SNOOZE_MS = WEEK_MS
 
 export function lastBackupAt(): number | null {
   const raw = localStorage.getItem(LAST_BACKUP_KEY)
@@ -625,6 +626,23 @@ export function shouldShowBackupWarning(): boolean {
   const dismissedAt = Number(raw)
   if (!Number.isFinite(dismissedAt)) return true
   return Date.now() - dismissedAt > WARNING_SNOOZE_MS
+}
+
+/** Expenses added since the last backup, or all of them if there is none. */
+export function addedSinceBackup(expenses: { createdAt: number }[]): number {
+  const last = lastBackupAt() ?? -Infinity
+  return expenses.filter((e) => e.createdAt > last).length
+}
+
+/**
+ * Whether to ask for a backup at the top of the home screen: at most once a
+ * week, and only when there is something new to put in one. Someone who has
+ * never backed up is first asked a week after their first expense, not in the
+ * middle of trying the app out.
+ */
+export function backupNudgeDue(expenses: { createdAt: number }[]): boolean {
+  if (!shouldShowBackupWarning() || addedSinceBackup(expenses) === 0) return false
+  return lastBackupAt() !== null || expenses.some((e) => Date.now() - e.createdAt > WEEK_MS)
 }
 
 async function buildBackupBlob(): Promise<{ blob: Blob; unreadable: string[] }> {
