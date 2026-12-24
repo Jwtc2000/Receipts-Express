@@ -8,6 +8,14 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.45.1] - 2026-12-24
+
+### Fixed
+- On an iPhone, the Date field ran under the Time field, and Time ran past the
+  edge of the screen, so the page could be pushed sideways and a green strip
+  showed beside it. Both now line up with the other fields. The trip dates of a
+  report had the same fault.
+
 ## [1.45.0] - 2026-12-24
 
 ### Changed
