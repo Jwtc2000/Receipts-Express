@@ -2043,6 +2043,27 @@ body {
   width: 100%;
 }
 
+/* On an iPhone, Safari draws date and time fields as its own button: it adds
+   the padding on top of the full width, so the two ran into each other and
+   past the edge of the screen, and the page scrolled sideways. Turning its
+   drawing off makes them follow the same rules as the other fields. */
+.field input[type='date'],
+.field input[type='time'] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  /* As tall as the fields beside them, also while empty. */
+  min-height: 44px;
+  text-align: left;
+}
+
+.field input::-webkit-date-and-time-value {
+  margin: 0;
+  min-height: 1.2em;
+  text-align: left;
+}
+
 .field input:focus,
 .field select:focus,
 .field textarea:focus {
@@ -2671,26 +2692,73 @@ body {
   min-width: 0;
 }
 
-/* Side by side on a wide screen, so the receipt stays in view while its
-   figures are checked; it sticks as the fields scroll. */
-@media (min-width: 900px) {
-  .app:has(.editor-layout) {
-    max-width: 1040px;
-  }
-
+/* Side by side once there is room for both, so the receipt stays in view while
+   its figures are checked. 560px takes in an iPhone Duo held sideways while
+   folded (594px), and unfolded either way up (669px and 869px or more). */
+@media (min-width: 560px) {
   .editor-layout {
     flex-direction: row;
     align-items: flex-start;
   }
 
   .editor-receipt {
-    flex: 1 1 50%;
+    flex: 1 1 42%;
+  }
+
+  .editor-fields {
+    flex: 1 1 58%;
+  }
+
+  /* One above the other, in the narrower column. */
+  .editor-receipt .capture-buttons {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The receipt stays put as the fields scroll, where the screen is tall enough
+   to show all of it with its buttons. */
+@media (min-width: 560px) and (min-height: 540px) {
+  .editor-receipt {
     position: sticky;
     top: 84px;
   }
 
-  .editor-fields {
-    flex: 1 1 50%;
+  .editor-receipt .receipt-preview-main img {
+    max-height: max(320px, calc(100dvh - 260px));
+  }
+}
+
+/* ---- Room for two columns: a small tablet, or an iPhone Duo unfolded ---- */
+
+@media (min-width: 800px) {
+  .app {
+    max-width: 1040px;
+  }
+
+  /* A single report keeps the full width. */
+  .report-list:has(> :nth-child(2)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* A day's receipts run left to right, then down, under the day's header.
+     The line that joins them down the side has no meaning in two columns. */
+  .timeline {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 14px;
+  }
+
+  .timeline .day-divider {
+    grid-column: 1 / -1;
+  }
+
+  .timeline-marker {
+    display: none;
+  }
+
+  .expense-card {
+    min-width: 0;
   }
 }
 

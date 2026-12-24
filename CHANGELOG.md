@@ -8,6 +8,23 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.46.0] - 2026-12-24
+
+### Changed
+- **Wide screens show more at once.** On an iPhone Duo unfolded, or folded and
+  held sideways, the receipt and its details sit side by side. Unfolded and
+  held sideways, reports and a report's receipts are two to a row, and the app
+  uses the width it used to leave empty at the sides. Small tablets get the
+  same. A phone held upright looks as it did.
+
+## [1.45.1] - 2026-12-24
+
+### Fixed
+- On an iPhone, the Date field ran under the Time field, and Time ran past the
+  edge of the screen, so the page could be pushed sideways and a green strip
+  showed beside it. Both now line up with the other fields. The trip dates of a
+  report had the same fault.
+
 ## [1.45.0] - 2026-12-24
 
 ### Changed
