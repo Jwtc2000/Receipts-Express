@@ -29,6 +29,36 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          # The whole history, so that the next step can list the commits a
+          # pull request adds. The repository is small.
+          fetch-depth: 0
+      # The same rule as the "Commit identity" stage in the Jenkinsfile: every
+      # commit a pull request adds has GitHub no-reply author and committer
+      # addresses, so that no private address is published by accident.
+      # Jenkins never builds a pull request from a fork, so without this step
+      # an outside contributor would hear nothing until their work had been
+      # copied to a branch here. The address is deliberately not printed,
+      # because this log is public.
+      - name: Commit addresses
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git log --format='%h %ae %ce' "$BASE_SHA..$HEAD_SHA" | awk '
+            {
+              ok = 1
+              for (i = 2; i <= 3; i++) {
+                if ($i !~ /@users[.]noreply[.]github[.]com$/ && $i != "noreply@github.com") ok = 0
+              }
+              if (!ok) {
+                print "::error::Commit " $1 " has an author or committer address that is not a GitHub no-reply address. On GitHub, turn on \"Keep my email addresses private\" under Settings, Emails, set that address as user.email in git, then rewrite the commit and push again."
+                bad = 1
+              }
+            }
+            END { exit bad }
+          '
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 26
