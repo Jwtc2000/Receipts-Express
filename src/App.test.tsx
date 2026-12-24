@@ -41,6 +41,9 @@ function tapAgainOnceDeleted(button: HTMLElement, store: string) {
 
 /** The browser's Back, and the popstate it fires once it has moved. */
 async function browserBack() {
+  // A menu is on the screen a moment before its history entry is made. A Back
+  // in between is cancelled by that entry, and its popstate never comes.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
   await act(async () => {
     window.history.back()
     await new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
@@ -410,6 +413,8 @@ describe('Leaving a screen part-way through something', () => {
     await fill('12')
     fireEvent.click(screen.getByRole('button', { name: /^save expense$/i }))
     await screen.findByRole('button', { name: 'Open' })
+    // The toast can show while the saved receipt is still on the screen.
+    await waitFor(() => expect(screen.queryByLabelText('Amount')).toBeNull())
     window.location.hash = '#/new'
     await fill('34')
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)

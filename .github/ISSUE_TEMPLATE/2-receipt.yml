@@ -1,0 +1,50 @@
+name: Receipt read wrongly
+description: The date, total, currency or shop came out wrong, including on receipts from other countries
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public. Please don't upload the receipt, even blurred.** Type out its lines and change the details instead.
+  - type: input
+    id: country
+    attributes:
+      label: Country and language of the receipt
+      placeholder: France, French
+    validations:
+      required: true
+  - type: textarea
+    id: lines
+    attributes:
+      label: The receipt, typed out with made-up details
+      description: Change the shop, address, date, amounts, names and card digits. Keep the order of the lines, the wording, and the way dates and numbers are written.
+      render: text
+      placeholder: |
+        CAFE EXEMPLE
+        12 rue Inventee, 75000 Paris
+        03/11/2026  12:41
+        Menu du jour       18,50
+        TOTAL TTC          18,50 EUR
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What did the app get wrong?
+      description: Use the made-up details above.
+      placeholder: It read the date as March 11. It should be November 3.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device, browser and app version
+      description: The version is in the app under Menu, then About.
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Nothing real in here
+      options:
+        - label: I changed the shop, address, date, amounts, names and card digits, and attached no picture of a real receipt.
+          required: true
+        - label: This sample may be used in the project's tests under the Apache License 2.0.
+          required: true
