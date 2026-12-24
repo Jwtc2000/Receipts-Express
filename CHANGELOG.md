@@ -23,6 +23,14 @@ merge to `main` that changes app behavior gets a version bump and a tag.
 - A test fails if a package that ships declares a license outside MIT, ISC,
   BSD, Zlib and Apache 2.0, such as one from the GPL family, which does not
   allow the app's no-selling condition.
+## [1.45.0] - 2026-12-24
+
+### Changed
+- **Tidier travel icons in the header.** They are larger, redrawn with a soft
+  fill, and move along in one evenly spaced row in the space between the title
+  and the buttons. Before, they crossed in all directions, over each other and
+  behind the logo and the buttons. A suitcase joins them, and the holiday
+  icons move the same way.
 
 ## [1.44.0] - 2026-12-24
 
