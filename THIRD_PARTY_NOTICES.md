@@ -1,7 +1,10 @@
 # Third-Party Notices — Fareleaf
 
-Fareleaf 1.17.0 (then called Receipts Express). Compiled 2026-11-23 from the packages installed in `node_modules/`
-and from the build they produce.
+First compiled on 2026-11-23 for version 1.17.0, when the app was called Receipts Express, from the
+packages installed in `node_modules/` and from the build they produce. Every row that names an
+installed package was read against that package again on 2026-12-24. Since then a test
+(`src/thirdParty.test.ts`) compares each version below, and both engine paths, with what is
+installed, so they describe the build this file ships with.
 
 Fareleaf itself is licensed under the Apache License, Version 2.0, with the Commons Clause
 License Condition v1.0, Copyright 2026 Jordan Campbell. The condition covers Fareleaf's own
@@ -16,7 +19,8 @@ downloads from the deployed site: the JavaScript under `assets/`, the OCR engine
 worker.
 
 The two engine directories each hold one subdirectory, named for the installed package
-versions: `pdfjs/6.5.438/` and `tesseract/7.0.0-7.0.0-1.0.0/` in this build. Paths below are
+versions: `pdfjs/6.5.438/` and `tesseract/7.0.0-7.0.0-1.0.0-int/` in this build, where `-int`
+names the English model that ships (§5.2). Paths below are
 written without it, so `pdfjs/wasm/LICENSE_QCMS` is served as `pdfjs/6.5.438/wasm/LICENSE_QCMS`.
 The version is in the path so that an upgrade changes every engine URL, which the service
 worker's cache needs.
@@ -605,8 +609,8 @@ is copied rather than bundled, and it opens with that header intact.
 
 | Font | Package | Version | Copyright (verbatim) | Project |
 |---|---|---|---|---|
-| Inter | @fontsource-variable/inter | 5.3.0 | `Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)` | https://github.com/rsms/inter |
-| Outfit | @fontsource-variable/outfit | 5.3.0 | `Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)` | https://github.com/Outfitio/Outfit-Fonts |
+| Inter | @fontsource-variable/inter | 5.3.2 | `Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)` | https://github.com/rsms/inter |
+| Outfit | @fontsource-variable/outfit | 5.3.1 | `Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)` | https://github.com/Outfitio/Outfit-Fonts |
 
 Inter's line really does say the same thing twice, once generally and once for the italic TTF,
 on a single line. That is how it reads in `node_modules/@fontsource-variable/inter/LICENSE` and
