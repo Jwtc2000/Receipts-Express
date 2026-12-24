@@ -1,58 +1,91 @@
 # Contributing
 
-Fareleaf is a personal project maintained by one person. Issues and pull requests are
-welcome, but read this first — it is short, and every line of it matters legally.
+Thanks for looking. One person runs Fareleaf in spare time, so replies can take a few weeks, and I
+may say no to good work that I can't maintain.
 
-## Licence
+## The license, up front
 
-The project is published under the Apache License, Version 2.0, with the Commons Clause, a
-condition that forbids selling it (see [LICENSE](./LICENSE)). Contributions come in under
-the **Apache License, Version 2.0** itself, without that condition, and I publish them as
-part of the project under the project's licence. Section 5 of the Apache License does this
-by default — unless you explicitly state otherwise, any contribution you intentionally
-submit for inclusion is under the Apache-2.0 terms, without any additional terms or
-conditions. The clause adds only that a separate licence agreement you have actually
-executed with the author would take precedence — there is no such agreement here, and no CLA
-to sign. It sets no form for stating otherwise and asks nothing else of you.
+Fareleaf's code is public, but it is not "open source": nobody else may sell it (see
+[LICENSE](./LICENSE)). What you contribute comes in under the plain
+[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), without the no-selling condition,
+and I publish it as part of the project under the project's license.
 
-If you want different terms, say so in the pull request. I will not merge a contribution I
-cannot take under Apache-2.0.
+You keep your copyright and can reuse your own work anywhere. I may change the project's license or
+sell a version later, and that could include your contribution. If that doesn't sit right with you, a
+bug report is just as welcome. There is no contributor agreement to sign. If you need different
+terms, say so in the pull request; I can only merge what I can take under Apache 2.0.
+
+## Nothing real, ever
+
+Everything on GitHub is public, and copies can outlast a deletion.
+
+- **No real receipts, reports or backup files**, even blurred or cropped. A backup holds every receipt
+  and your profile.
+- To show a receipt problem, type out its lines and change the shop, address, date, amounts, names and
+  card digits. Keep the layout, the wording and the way numbers and dates are written.
+- Take screenshots from a made-up report.
+
+I delete issues that show real personal details. Report security problems
+[privately](https://github.com/Jwtc2000/Receipts-Express/security/advisories/new), not in an issue.
+
+## What helps
+
+- **Bug reports**, with steps, device and browser.
+- **Made-up receipts** that copy the layout of a real one from another country.
+- **Receipt words in other languages**, such as "total", "tax" and month names.
+- **Small fixes with a test.** No need to ask first.
+
+**Open an issue first** for a new feature or a new dependency. For a dependency, name its license.
+
+**I will decline**
+
+- accounts, analytics, ads, or anything that sends data off the device
+- changes that break the rules in [AGENTS.md](./AGENTS.md), which protect saved data, old backups and
+  report figures
+- large restyles and rewrites
+- translations of the app's screens, for now: the text isn't set up for it
+- changes to the license, the name, the logo, or the build and deploy files (`.github/`, `ci/`,
+  `Jenkinsfile`)
+
+## Pull requests
+
+1. Work in your fork. Run `npm run typecheck` and `npm test`.
+2. Commit with your GitHub no-reply address. I can't take commits that use any other address, so that
+   no private one is published by accident. To get yours, turn on "Keep my email addresses private"
+   under Settings, Emails on GitHub, and set it as `user.email` in git.
+3. Sign off each commit with `git commit -s`. This certifies the
+   [Developer Certificate of Origin](https://developercertificate.org/): that you have the right to
+   submit the work. Where the certificate speaks of the license indicated in the file, that means
+   Apache 2.0 here. A name you go by and your no-reply address are enough.
+4. Fill in the pull request template.
+
+GitHub's checks may wait for me to start them. Pull requests from forks can't get every required check,
+so once I've reviewed yours I copy it to a branch here, merge it from there, and close yours with a
+link. The merged commit names you as co-author, and I credit you in the [changelog](./CHANGELOG.md) if
+you want that. I'm the only one who approves and merges.
+
+## Only submit what is yours
+
+Don't submit code copied from a project whose license Apache 2.0 can't absorb, or code your employer may
+own. Work written as part of a job can belong to the employer from the start, and some contracts reach
+further. If there is any chance of that, get written permission first.
+
+## AI help
+
+AI help is fine. I use it on this project too. If you submit it, you answer for it:
+
+- Say that AI helped, and with what. No product names are needed.
+- Be able to explain the change, and say what you tested yourself.
+- Don't list AI tools as authors or co-authors, or link to chats.
+
+I close unchecked bulk output, and bug reports nobody has reproduced, without a long reply.
+
+## Conduct
+
+Be decent to people. I may close, lock or block without a debate.
 
 ## Forks and the name
 
-You may fork the code under the project's licence, but it does not include the Fareleaf™ name,
-or the use of the logo or app icon to identify your version. If you publish a fork, please
-give it its own name, logo and icon. You can still say it is based on Fareleaf. The
+You may fork the code under the project's license, but that does not include the Fareleaf™ name, logo or
+app icon. Please give a published fork its own. The
 [README](./README.md#forks-and-the-fareleaf-name) has the details.
-
-## Sign-off
-
-Please add a `Signed-off-by` line to the commits in a pull request, certifying the
-[Developer Certificate of Origin 1.1](https://developercertificate.org/):
-
-    Signed-off-by: Your Name <your.email@example.com>
-
-`git commit -s` adds it. This is what I ask of incoming contributions from here on, not a
-description of the repository as it stands — the only commits in the history carrying a
-sign-off are Dependabot's, none of mine do, and no CI check enforces one. A missing sign-off
-will not close your pull request; I will ask you to add it.
-
-The DCO is the assertion that you have the right to submit the work: that you wrote it, or
-that it reached you under a licence that lets you pass it on. It does not require a legal
-name — that rule comes from the Linux kernel's own contribution policy, not from the DCO
-text. What I ask for is a name you go by and an address that reaches you, because a sign-off
-nobody can follow up on certifies nothing.
-
-## What you must not submit
-
-Do not submit code you do not own. That includes code copied from another project under
-terms Apache-2.0 cannot absorb, and code your employer may own. Employer ownership comes
-from your employment agreement and from the work-made-for-hire rule in federal copyright
-law: work you write within the scope of your employment can belong to your employer rather
-than to you from the moment you write it, and an assignment clause in your contract can
-reach further still. If there is any chance either applies to what you are about to send,
-get written permission first or do not send it. A contribution that turns out not to have
-been yours to give is a problem for every downstream user of this project, not just for you.
-
-If you are adding a dependency, say so in the pull request and name its licence. New
-dependencies change what `THIRD_PARTY_NOTICES.md` has to say.
