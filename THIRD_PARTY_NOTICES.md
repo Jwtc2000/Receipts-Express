@@ -662,13 +662,6 @@ byte-identical to Feather's files. Their shapes are the same, element for elemen
 files set `stroke="#0f766e"` where Feather has `currentColor` and are laid out over several
 lines.
 
-One deployed file was missing from this section. `docs/pilot-deck.html`, which ships as
-`docs/pilot-deck.html` on the site, draws its icons as inline SVG, and those are Feather's
-too: `camera`, `folder`, `smartphone`, `upload`, `plus`, `flag`, `download`, `monitor`,
-`alert-triangle`, `clock`, `chevron-left`, `chevron-right` and `check` unchanged, and close
-copies of `database` and `file-text`. The page carries no attribution of its own, so the row
-above is where that notice is given for it.
-
 The rest of `icons.tsx` is not Feather's, and it splits two ways — a distinction an earlier
 draft blurred by filing all of it under "generic marks":
 
@@ -1036,8 +1029,7 @@ compiled in:
 
 That notice asks that materials accompanying a distribution acknowledge the origin of the code,
 so, in its terms: the LZW code in libtiff was developed by the University of California,
-Berkeley. The same acknowledgement is made in `README.md` and in both copies of the pilot deck,
-which are the other materials that describe the OCR feature.
+Berkeley. The same acknowledgement is made in `README.md`, which also describes the OCR feature.
 
 **libpng.** The whole of `LICENSE`.
 

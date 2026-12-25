@@ -13,7 +13,6 @@ const COPIES = [
   'docs/privacy.html',
   'docs/terms.html',
   'docs/consumer-health-data.html',
-  'docs/pilot-deck.html',
 ]
 
 function copiesPlugin(): Plugin {

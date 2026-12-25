@@ -10,17 +10,6 @@ Fareleaf, called Receipts Express before version 1.27.0, is a **Progressive Web 
 
 ---
 
-## Pilot Program & Presentations
-
-If you are a co-worker looking to help pilot Fareleaf, check out the following resources:
-* **[Pilot Proposal (docs/PILOT.md)](./docs/PILOT.md)**: Standardized capture proposal for departments.
-* **[Interactive Slide Deck (docs/pilot-deck.html)](./docs/pilot-deck.html)**: Interactive presentation slideshow for team meetings.
-* **[Slide Deck Content (docs/PILOT_DECK.md)](./docs/PILOT_DECK.md)**: Markdown version of the presentation deck.
-* **[Project Governance Review (docs/governance/REVIEW.md)](./docs/governance/REVIEW.md)**: Compliance checklist based on a publicly published pilot template, filled in as a self-assessment.
-* **[Privacy Policy (docs/privacy.html)](./docs/privacy.html)**, **[Terms of Use (docs/terms.html)](./docs/terms.html)**, and **[Consumer Health Data Privacy Policy (docs/consumer-health-data.html)](./docs/consumer-health-data.html)**: The user-facing legal pages, linked from the app under Menu → About and acknowledged once on first launch.
-
----
-
 ## Welcome to GitHub
 
 If you are new here, you might be wondering where you have landed. Here is a simple guide to what this page is and the tools we use:
@@ -201,7 +190,7 @@ Open the dev server URL on your phone (same network) or deploy `dist/` to any st
 
 ## Disclaimer & Data Guidance
 
-This is a personal project, built and maintained independently. It has no affiliation with, endorsement from, or approval by FedEx, and it is not a production system operated by or for any organization.
+This is a personal project, built and maintained independently. It has no affiliation with, endorsement from, or approval by any employer, and it is not a production system operated by or for any organization.
 
 By design, all receipt data — images, extracted text, and report contents — stays on your device (see [SECURITY.md](./SECURITY.md) for exactly how). Exported PDFs, once you save or share them, are your responsibility to handle according to your own organization's data-handling rules — this app has no visibility into, or control over, what happens to a file after it leaves the app.
 
@@ -211,7 +200,7 @@ The user-facing versions of these commitments are published as three standalone 
 * **[Terms of Use (docs/terms.html)](./docs/terms.html)** — no affiliation, licensing, as-is with no warranty, Washington governing law, and what you're responsible for.
 * **[Consumer Health Data Privacy Policy (docs/consumer-health-data.html)](./docs/consumer-health-data.html)** — a separate, distinctly-linked page, because Washington's My Health My Data Act treats that link as its own requirement and a scanned pharmacy receipt is the kind of thing it contemplates.
 
-The Privacy Policy describes what this repository's code does, and says where something is outside it — GitHub's handling of the requests that serve the app is governed by GitHub's own privacy statement, not by this one. All three pages are deliberately self-contained — no external fonts, scripts, or styles — and so is the pilot deck, which used to load its fonts from Google's CDN. [`src/legalPages.test.ts`](./src/legalPages.test.ts) enforces that for all four, and also checks that the localStorage keys the policy enumerates are still the ones the app writes.
+The Privacy Policy describes what this repository's code does, and says where something is outside it — GitHub's handling of the requests that serve the app is governed by GitHub's own privacy statement, not by this one. All three pages are deliberately self-contained — no external fonts, scripts, or styles. [`src/legalPages.test.ts`](./src/legalPages.test.ts) enforces that for all three, and also checks that the localStorage keys the policy enumerates are still the ones the app writes.
 
 These pages are not a substitute for legal advice, and they have not been reviewed by an attorney.
 

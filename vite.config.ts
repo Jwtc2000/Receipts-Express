@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync, readdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
@@ -50,15 +50,13 @@ const CSP =
 //
 // script-src gains a hash per inline <script> the page actually contains,
 // which is stricter than 'unsafe-inline' and does not need maintaining: the
-// hash is recomputed from the file on every build, so editing the deck's
-// scaling script keeps working, while a script that appears in the served page
-// by any other route has no matching hash. Only pilot-deck.html has one; the
-// three legal pages have none and so keep inline script blocked outright,
-// which src/legalPages.test.ts independently holds them to.
+// hash is recomputed from the file on every build, so a script that appears in
+// the served page by any other route has no matching hash. The three legal
+// pages have none and so keep inline script blocked outright, which src/legalPages.test.ts independently holds them to.
 //
 // And three grants the app needs and these pages do not are taken away:
 // WebAssembly ('wasm-unsafe-eval'), workers, and blob:/data: images. None of
-// the four pages compiles WebAssembly, starts a worker or shows an image that
+// the pages compiles WebAssembly, starts a worker or shows an image that
 // is not a file of its own, so nothing is lost, and a page that is only text
 // keeps only the permissions text needs.
 function docsCsp(html: string): string {
@@ -91,16 +89,13 @@ function cspPlugin(): Plugin {
   }
 }
 
-// Standalone pages under docs/ — the pilot slide deck (linked from the README), and
-// the privacy and terms pages (linked from the app's About drawer) — but Vite's build only
-// ever outputs the app itself, so docs/ and the repo-root assets/ screenshots
-// the deck references aren't part of the bundle and the links 404 once
-// deployed. Copy just what those pages need into dist/ so they resolve the
+// Standalone pages under docs/: the privacy and terms pages, linked from the
+// app's About drawer. Vite's build only ever outputs the app itself, so docs/
+// isn't part of the bundle and the links would 404 once deployed. Copy just what those pages need into dist/ so they resolve the
 // same in production as they do from the repo. Anything added here is already
 // covered by the docs/ entries in globIgnores and navigateFallbackDenylist
 // below.
 const STATIC_DOC_PAGES = [
-  'pilot-deck.html',
   'privacy.html',
   'terms.html',
   'consumer-health-data.html',
@@ -140,12 +135,6 @@ function copyStaticDocsPlugin(): Plugin {
           throw new Error(`docs/${page}: no <head> tag to inject the CSP into.`)
         }
         writeFileSync(resolve(outDir, 'docs', page), withCsp)
-      }
-      mkdirSync(resolve(outDir, 'assets'), { recursive: true })
-      for (const file of readdirSync(resolve(root, 'assets'))) {
-        if (file.endsWith('.jpg')) {
-          copyFileSync(resolve(root, 'assets', file), resolve(outDir, 'assets', file))
-        }
       }
       // Ship the license with the deployment, not just in the repo. Apache-2.0
       // §7 and §8 disclaim warranty and liability for anyone who receives the
@@ -292,7 +281,7 @@ export default defineConfig({
         // engines are cached on first use instead (see runtimeCaching
         // below), and everything under docs/ is a standalone static page —
         // precaching those would otherwise bump the service worker (forcing a
-        // re-download for every app user) on every unrelated slide-deck or
+        // re-download for every app user) on every unrelated
         // policy-wording edit.
         // The last three exclude jsPDF's optional .html()-renderer deps
         // (canvg's polyfill chunk, html2canvas, dompurify) — this app never
@@ -382,8 +371,8 @@ export default defineConfig({
           },
           {
             // The pages under docs/ are kept out of the precache above on
-            // purpose: precaching them would make every unrelated policy or
-            // slide-deck edit re-download the whole install for every user.
+            // purpose: precaching them would make every unrelated policy
+            // edit re-download the whole install for every user.
             // But with no runtime rule either they were never cached at all,
             // so the Terms and Privacy links in the first-run gate simply
             // failed offline — in the one mode this app tells people it works

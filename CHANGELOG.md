@@ -17,6 +17,17 @@ merge to `main` that changes app behavior gets a version bump and a tag.
   number no longer says anything about the currency, and a total printed with
   cents is no longer taken to be in a currency that has none.
 
+## [1.46.4] - 2026-12-24
+
+### Removed
+- The pilot proposal, its slide deck and the review checklist, along with the
+  slide deck's page on the site.
+
+### Changed
+- The README, the terms and the privacy policy say there is no affiliation
+  with any employer, without naming one. What the terms mean does not change,
+  so they are not asked for again.
+
 ## [1.46.2] - 2026-12-24
 
 ### Fixed
@@ -1099,13 +1110,11 @@ from an audit of the whole project.
   phrasings rather than judging whether a claim is supportable, so an
   overstatement the audit did not already name passes it even in a file
   it covers.
-- The pilot decks no longer publish an employer's internal filing
-  deadline or record-retention target, no longer rank named consumer
-  cloud services as a destination for confidential receipts, and now
-  open by saying to use synthetic or personal receipts unless the
-  organization has approved the tool. "Governance Snapshot" is now
-  "Governance Self-Assessment", because nothing in it has been reviewed
-  by anyone — which the repo's own `docs/PILOT.md` already said.
+- The pilot decks now open by saying to use synthetic or personal
+  receipts unless the organization has approved the tool. "Governance
+  Snapshot" is now "Governance Self-Assessment", because nothing in it
+  has been reviewed by anyone — which the repo's own pilot proposal
+  already said.
 - The brand gradient moves from `#660099 → #ff6600` to
   `#0f766e → #6d28d9`. White on the old orange end computed 2.94:1 and
   failed WCAG AA; the new sweep clears it end to end — 5.47:1 at the
@@ -1392,7 +1401,7 @@ from an audit of the whole project.
   receipts are real personal/financial data, not public data.
 - Rebuilt [README.md](./README.md): purpose, the problem this app
   addresses, and a verifiable security-posture summary.
-- [docs/PILOT.md](./docs/PILOT.md): a pilot proposal for standardizing
+- `docs/PILOT.md`: a pilot proposal for standardizing
   receipt-to-PDF capture for travel expense filing.
 
 ## [1.9.0] - 2026-07-18
