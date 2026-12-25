@@ -10,6 +10,7 @@ import {
   namedDateParts,
   readLocale,
   wholeAmounts,
+  withoutCardMask,
   type ReceiptLocale,
 } from './receiptLocale'
 
@@ -548,7 +549,7 @@ function pickWholeTotal(lines: string[]): { total?: number; totalIsLabelled: boo
   // Only amounts with the currency beside them: without decimals, a phone
   // number or a year looks like any other amount.
   const marked = largest(
-    lines.filter((l) => !isNotTotalLine(l)).flatMap((l) => l.match(/[¥￥₩₫]\s?\d[\d.,]*|\d[\d., ]*\s?(?:Ft|円|원)/g) ?? []),
+    lines.filter((l) => !isNotTotalLine(l)).flatMap((l) => withoutCardMask(l).match(/[¥￥₩₫]\s?\d[\d.,]*|\d[\d., ]*\s?(?:Ft|円|원)/g) ?? []),
   )
   return { total: marked > 0 ? marked : undefined, totalIsLabelled: false }
 }

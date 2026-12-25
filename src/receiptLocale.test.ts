@@ -122,4 +122,28 @@ describe('currency', () => {
     expect(currency('Pie $4.00', 'Tea $3.00', 'Total €7.00')).toBeUndefined()
     expect(currency('VISA$7.00')).toBeUndefined()
   })
+
+  // OCR reads the asterisks of a masked card number as currency signs.
+  it.each(['****¥1234', '*¥¥%¥1234', '**¥¥1234', '¥***1234', 'sx¥k1234', '**£*1234', '¥¥¥¥ 1234'])(
+    'takes no currency from a card number read as %s',
+    (mask) => {
+      const found = read('Corner Market', 'Subtotal 120.00', 'Tax 8.25% 9.90', 'TOTAL 129.90', `VISA ${mask} 129.90`)
+      expect(found.total).toBe(129.9)
+      expect(found.currency).toBeUndefined()
+      // With the total line unreadable, the card's digits are not it either.
+      expect(read('Corner Market', 'Subtotal 120.00', `VISA ${mask} 129.90`).total).toBe(129.9)
+    },
+  )
+
+  it('keeps the yen when a card number is printed beside it', () => {
+    expect(read('Tienda', 'TOTAL ¥1980', 'VISA ¥¥**1234 ¥1980')).toMatchObject({ total: 1980, currency: 'JPY' })
+    for (const line of ['¥1980', 'Amex¥1980', 'x¥1980', 'Visa: ¥1980']) expect(currency(line)).toBe('JPY')
+  })
+
+  it('takes a total with cents to be in no currency without them', () => {
+    expect(read('Corner Market', 'Tea ¥4.00', 'Pie ¥ 1234', 'TOTAL 129.90', 'VISA ¥ 1234')).toMatchObject({ total: 129.9 })
+    expect(currency('Pie ¥ 1234', 'TOTAL 129.90')).toBeUndefined()
+    expect(currency('TOTAL 5 400,00 Ft')).toBe('HUF')
+    expect(currency('Total ¥1,980')).toBe('JPY')
+  })
 })

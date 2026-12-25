@@ -96,6 +96,15 @@ export function hasDollarSign(currency: string): boolean {
   return DOLLAR_SIGN.has(currency)
 }
 
+// The hidden part of a card number, with its last four digits. OCR reads the
+// asterisks of "****4417" as currency signs among other things: "¥¥¥¥4417",
+// "*¥¥%¥4417", "sx¥k4417". Three characters or more, starting a word, so that
+// "¥1980", "Amex¥1980" and "x¥1980" stay amounts.
+const CARD_MASK = /(^|[^\p{L}\p{N}*¥￥£€₩%#•·])[*¥￥£€₩%#•·xXkKsS]{3,}\s?\d{4}(?!\d|[.,]\d)/gu
+export function withoutCardMask(line: string): string {
+  return line.replace(CARD_MASK, '$1 ')
+}
+
 /** Which currencies are marked in a piece of text, and how many times. */
 function currencyMarks(text: string, anyCode = false): Map<string, number> {
   const marks = new Map<string, number>()
@@ -144,10 +153,16 @@ function readCurrency(lines: string[], us: boolean, words: string): string | und
   }
   // The yen has no decimals and the yuan, with the same sign, does.
   if (best === 'JPY' && /[¥￥]\s?[\d,]+\.\d{2}(?!\d)/.test(lines.join('\n'))) return 'CNY'
+  // A total printed with cents (137.50) is not in a currency that has none:
+  // the sign was misread. ",00" is left alone, as some print it anyway.
+  if (hasNoDecimals(best) && lines.some((l) => isTotalLine(l) && /\d[.,](?!00)\d{2}(?![\d%]|[.,]\d|\s*%)/.test(l))) {
+    return undefined
+  }
   return best
 }
 
-export function readLocale(lines: string[]): ReceiptLocale {
+export function readLocale(printed: string[]): ReceiptLocale {
+  const lines = printed.map(withoutCardMask)
   const text = lines.join('\n')
   if (US_ADDRESS.test(text) || US_TAX.test(text)) {
     return { us: true, foreign: false, currency: readCurrency(lines, true, ''), dayFirst: false }
