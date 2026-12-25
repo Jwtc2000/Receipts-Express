@@ -7,9 +7,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { NAVIGATION_DENYLIST } from './navigationDenylist'
 
-// The four standalone pages copied out of docs/ by copyStaticDocsPlugin.
+// The three standalone pages copied out of docs/ by copyStaticDocsPlugin.
 const DOC_PAGES = [
-  'pilot-deck.html',
   'privacy.html',
   'terms.html',
   'consumer-health-data.html',
@@ -129,7 +128,7 @@ describe('production build', () => {
 
   /*
    * cspPlugin's transformIndexHtml only reaches index.html, so until
-   * copyStaticDocsPlugin started injecting one, these four shipped with no
+   * copyStaticDocsPlugin started injecting one, these pages shipped with no
    * policy at all — leaving the privacy policy and the terms, the two
    * documents a reader has the most reason to trust, as the only unprotected
    * pages in the deployment. Nothing about that was visible: the pages
@@ -138,8 +137,7 @@ describe('production build', () => {
    * The docs policy is derived from the app's CSP rather than copied, and it
    * is deliberately not identical — style-src gains 'unsafe-inline' because
    * every one of these pages carries its stylesheet in a <style> block, and
-   * the deck's inline script is admitted by a sha256 hash recomputed each
-   * build. So this asserts the directives that must never be relaxed, not
+   * any inline script is admitted by a sha256 hash recomputed each build. So this asserts the directives that must never be relaxed, not
    * byte-equality with the app's policy, which would fail the moment either
    * side legitimately moves.
    */
@@ -161,7 +159,6 @@ describe('production build', () => {
     const inline = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(
       ([, body]) => `'sha256-${createHash('sha256').update(body, 'utf-8').digest('base64')}'`,
     )
-    if (page === 'pilot-deck.html') expect(inline.length).toBeGreaterThan(0)
     expect(d['script-src']).toEqual(["'self'", ...inline])
     expect(d['worker-src']).toEqual(["'none'"])
     expect(d['img-src']).toEqual(["'self'"])
@@ -198,7 +195,7 @@ describe('production build', () => {
     for (const page of ['terms.html', 'privacy.html', 'consumer-health-data.html', 'privacy.html?v=2', 'terms.html#section-3']) {
       expect(pattern.test(site + page), page).toBe(true)
     }
-    for (const page of ['pilot-deck.html', 'privacy.html.bak', 'terms.htm']) expect(pattern.test(site + page), page).toBe(false)
+    for (const page of ['other-page.html', 'privacy.html.bak', 'terms.htm']) expect(pattern.test(site + page), page).toBe(false)
     // Before the general docs/ route, which would otherwise match first,
     // and in the cache that route used, so copies stored by earlier
     // versions are still the ones read offline.

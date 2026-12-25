@@ -11,11 +11,6 @@ import { TERMS_VERSION } from './terms'
 // users there to read, and that they stay self-contained.
 const LEGAL_PAGES = ['privacy.html', 'terms.html', 'consumer-health-data.html'] as const
 
-// The pilot deck isn't a legal page, but it is published beside the app and
-// it used to load Google Fonts — the exact regression the self-hosting work
-// removed. Held to the no-external-subresource rule for that reason alone.
-const ALL_DOC_PAGES = [...LEGAL_PAGES, 'pilot-deck.html'] as const
-
 /** The tracked files, or every file outside the build output in a copy without git. */
 function repoFiles(): string[] {
   const root = fileURLToPath(new URL('..', import.meta.url))
@@ -122,7 +117,7 @@ describe('legal pages', () => {
   // production, which is a worse way to find out than a failing test, and the
   // source files are what a reader inspects when deciding whether to believe
   // the policy. Fonts are same-origin under /fonts/, so they pass.
-  it.each(ALL_DOC_PAGES)('%s loads no external subresource', (page) => {
+  it.each(LEGAL_PAGES)('%s loads no external subresource', (page) => {
     const html = read(page)
 
     // Any src=/href= pointing off-origin, minus plain <a> links, which are
@@ -142,13 +137,13 @@ describe('legal pages', () => {
     expect(read(page)).not.toMatch(/<script/i)
   })
 
-  // Applies to the deck as well as the three legal pages. A published address
+  // A published address
   // that nobody reads is worse than no address: it invites a notice, a rights
   // request, or a security report that then goes unanswered, and the pages
   // themselves promise a response. The issues tracker reaches the author, and
   // so does the feedback address, which the app opens and only the privacy
   // policy has to describe.
-  it.each(ALL_DOC_PAGES)('%s points at the GitHub issues contact, and at no address but the feedback one', (page) => {
+  it.each(LEGAL_PAGES)('%s points at the GitHub issues contact, and at no address but the feedback one', (page) => {
     const html = read(page)
     expect(html).toContain('https://github.com/Jwtc2000/Receipts-Express/issues')
     const addresses = new Set(html.match(/[\w.]+@[\w.]+\.\w+/g) ?? [])
@@ -212,24 +207,14 @@ describe('legal pages', () => {
    * was written quietly becomes a false description of the product.
    *
    * These files are the ones that make claims to a reader deciding whether to
-   * trust the app and have no other test coverage: the four docs/ pages are
+   * trust the app and have no other test coverage: the docs/ pages are
    * static HTML outside the React tree, and the markdown is read straight off
    * GitHub by people who never run the app at all. Each phrase below was
    * actually present in one of them and had to be removed. This test is what
    * stops one coming back.
-   *
-   * The three markdown files under docs/ were added after a second audit found
-   * them unguarded, which is how they came to disagree with the pages they
-   * duplicate: PILOT_DECK.md is the text twin of pilot-deck.html, PILOT.md is
-   * what a reader is handed with it, and governance/REVIEW.md is the
-   * self-assessment the deck cites. All three make the same claims as the
-   * pages above, to the same audience, with the same consequences if wrong.
    */
   const CLAIM_CHECKED_FILES = [
-    ...ALL_DOC_PAGES.map((page) => `docs/${page}`),
-    'docs/PILOT.md',
-    'docs/PILOT_DECK.md',
-    'docs/governance/REVIEW.md',
+    ...LEGAL_PAGES.map((page) => `docs/${page}`),
     'README.md',
     'SECURITY.md',
   ]
@@ -257,94 +242,6 @@ describe('legal pages', () => {
     for (const claim of UNSUPPORTABLE_CLAIMS) {
       expect(prose).not.toMatch(claim)
     }
-  })
-
-  /*
-   * docs/pilot-deck.html and docs/PILOT_DECK.md are the same deck kept twice —
-   * one to present, one to read on GitHub — and nothing has ever held the two
-   * together. The last correction pass fixed the storage card, the offline
-   * badge and the restore claim in one of them and left the other still saying
-   * the old thing, and that single fact is where most of the second audit's
-   * findings came from. Not a claim anyone was defending: a claim nobody
-   * noticed was still there.
-   *
-   * So the twins are checked as a pair, on the claims that actually cost
-   * something if they are wrong. Each phrase banned below was on one of these
-   * slides and had to come off; each sentence required below is the correction
-   * that replaced it. A deck carrying one half of that trade is the failure
-   * this test exists to catch.
-   */
-  describe('the pilot deck twins', () => {
-    const DECK_TWINS = ['docs/pilot-deck.html', 'docs/PILOT_DECK.md']
-
-    /**
-     * Deck text with HTML comments removed, then whitespace collapsed.
-     *
-     * The deck keeps the reason for each correction in a comment beside it —
-     * the storage card still carries "Was a padlock beside the words 'Secure
-     * Storage'", which is the record of a claim being withdrawn, not the claim.
-     * What a reader is told is the visible text, so that is what these
-     * assertions read. The banned-phrase test above still reads the raw file,
-     * so nothing is hidden by commenting it out.
-     */
-    function deckClaims(path: string): string {
-      return readRepo(path)
-        .replace(/<!--[\s\S]*?-->/g, ' ')
-        .replace(/\s+/g, ' ')
-    }
-
-    // "Secure Storage", under a padlock, implied encryption that does not
-    // exist — IndexedDB is written in the clear. "Seamlessly merge" described a
-    // restore that overwrites by ID and can destroy newer edits. Both were
-    // removed from one deck first and the other second.
-    it.each(DECK_TWINS)('%s makes no withdrawn storage or restore claim', (path) => {
-      const claims = deckClaims(path)
-      expect(claims).not.toMatch(/secure storage/i)
-      expect(claims).not.toMatch(/seamlessly merge/i)
-      for (const claim of UNSUPPORTABLE_CLAIMS) {
-        expect(claims).not.toMatch(claim)
-      }
-    })
-
-    // "Offline-First" alone reads as "works offline", which is not true of a
-    // first run: the OCR and PDF engines are not in the install-time precache
-    // and are fetched from the app's own origin the first time they are used.
-    // The badge is allowed only on a slide that says so.
-    it.each(DECK_TWINS)('%s does not leave its offline-first badge unqualified', (path) => {
-      const claims = deckClaims(path)
-      if (!/offline.first/i.test(claims)) return
-      expect(claims).toMatch(
-        /OCR and PDF engines are fetched from the app.s own origin the first time you use them/i,
-      )
-    })
-
-    // The one limitation a pilot user will actually meet, and the one most
-    // easily dropped from a slide for being inconvenient. Both halves matter:
-    // what the browser does, and that installing the app does not settle it.
-    it.each(DECK_TWINS)('%s carries the Safari eviction sentence', (path) => {
-      const claims = deckClaims(path)
-      expect(claims).toMatch(
-        /Safari clears a site.s data after about a week without a visit, unless the browser has granted the app durable storage/i,
-      )
-      expect(claims).toMatch(
-        /Installing the app to the Home Screen makes that grant likelier but does not assure it/i,
-      )
-    })
-
-    // The deck is shown to colleagues at an employer the project is not
-    // connected to. The disclaimer is the whole reason that is safe to do, and
-    // it has to be on the deck itself, not only in the README it links to.
-    it.each(DECK_TWINS)('%s carries the non-affiliation disclaimer', (path) => {
-      expect(deckClaims(path)).toMatch(/no affiliation with, endorsement from, or approval by/i)
-    })
-
-    // The replacement for "seamlessly merge". Banning the old wording without
-    // requiring the new one would be satisfied by a deck that says nothing
-    // about what restore does to existing data, which is how the claim got
-    // overstated in the first place.
-    it.each(DECK_TWINS)('%s says restore overwrites rather than merges', (path) => {
-      expect(deckClaims(path)).toMatch(/Restore is not a merge/i)
-    })
   })
 
   it('the privacy policy makes the affirmative no-sale and tracking-signal statements', () => {

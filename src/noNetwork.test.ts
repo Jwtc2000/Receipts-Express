@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url'
  *
  * docs/privacy.html section 4 tells the reader "there is no server, and your
  * data never leaves your device", and section 6 calls loading the app "the one
- * network interaction". The Terms, the consumer health data policy and the
- * pilot material all lean on the same fact. None of it is enforced by anything
+ * network interaction". The Terms and the consumer health data
+ * policy lean on the same fact. None of it is enforced by anything
  * except the source: there is no server to inspect, no telemetry to audit, and
  * the Content-Security-Policy is a <meta> tag that constrains where a request
  * may go, not whether one is made at all.

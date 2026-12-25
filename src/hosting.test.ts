@@ -81,7 +81,7 @@ describe('the build for the old address', () => {
   it('answers every old link with the same page', () => {
     const page = readFileSync(join(outDir, 'index.html'), 'utf-8')
     expect(page).toContain('src="/Receipts-Express/assets/')
-    for (const copy of ['404.html', 'docs/privacy.html', 'docs/terms.html', 'docs/consumer-health-data.html', 'docs/pilot-deck.html'])
+    for (const copy of ['404.html', 'docs/privacy.html', 'docs/terms.html', 'docs/consumer-health-data.html'])
       expect(readFileSync(join(outDir, copy), 'utf-8'), copy).toBe(page)
   })
 })

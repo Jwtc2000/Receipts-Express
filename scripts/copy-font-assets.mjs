@@ -2,17 +2,16 @@
 // public/fonts so the standalone pages under docs/ are fully self-hosted —
 // no Google Fonts, no CDN call at runtime.
 //
-// Why this exists: docs/pilot-deck.html used to pull both families from
-// fonts.googleapis.com. That link is opened from inside the app, so it sent
+// Why this exists: a page under docs/ used to pull both families from
+// fonts.googleapis.com. It was opened from inside the app, so it sent
 // every reader's IP to Google — contradicting the "no third-party requests
 // of any kind" claim in SECURITY.md and, worse, in the privacy policy
 // itself. src/legalPages.test.ts now fails the build if any docs/ page
 // reaches off-origin again.
 //
-// Variable rather than static weights: the deck styles text at weights 300
-// through 900, which would be seven static files per family. One variable
-// file per family covers the whole 100-900 axis in less space — and renders
-// the 900 for real, which the old Google request never even asked for.
+// Variable rather than static weights: the pages use several weights,
+// which would be a static file each. One variable
+// file per family covers the whole 100-900 axis in less space.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
