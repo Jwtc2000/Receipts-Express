@@ -8,6 +8,15 @@ user-facing features, and `PATCH` for fixes with no visible feature change. The
 version lives in `package.json` and is shown in the app under Menu → About. Every
 merge to `main` that changes app behavior gets a version bump and a tag.
 
+## [1.46.5] - 2026-12-24
+
+### Fixed
+- A masked card number such as `****1234` was sometimes read with yen signs in
+  place of its asterisks. The receipt was then taken to be in yen, and the
+  card's last four digits could be filled in as the total. A masked card
+  number no longer says anything about the currency, and a total printed with
+  cents is no longer taken to be in a currency that has none.
+
 ## [1.46.4] - 2026-12-24
 
 ### Removed
