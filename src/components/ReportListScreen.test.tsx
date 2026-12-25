@@ -563,7 +563,7 @@ describe('the home menu', () => {
     expect(storedProfile().projects).toEqual(['PRJ-EXAMPLE-2'])
   })
 
-  it('links to the source code, and has no pilot deck or employer note', async () => {
+  it('links to the source code, and has no employer note', async () => {
     await renderList()
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
     const menu = screen.getByRole('dialog', { name: 'Menu' })
@@ -571,10 +571,10 @@ describe('the home menu', () => {
       'href',
       'https://github.com/Jwtc2000/Receipts-Express',
     )
-    expect(menu).not.toHaveTextContent(/pilot|FedEx/i)
+    expect(menu).not.toHaveTextContent(/employer|affiliation/i)
     // Still said where it belongs.
     const terms = readFileSync(resolve(process.cwd(), 'docs/terms.html'), 'utf-8')
-    expect(terms).toMatch(/no affiliation with, endorsement from, or approval by FedEx/)
+    expect(terms).toMatch(/no affiliation with, endorsement from, or approval by any employer/)
   })
 
   it('shows the holiday decorations only once they are turned on', async () => {

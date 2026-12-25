@@ -3,8 +3,7 @@
  * with the app shell. Kept in its own module so vite.config.ts and the test
  * that checks the generated worker use the same expressions.
  *
- * - docs/: the pilot deck and the privacy and terms pages are standalone
- *   pages. Matched against the full pathname, which includes the /<repo>/
+ * - docs/: the privacy and terms pages are standalone pages. Matched against the full pathname, which includes the /<repo>/
  *   base when built for a path, so it stays unanchored.
  * - .txt and .md files: with the worker installed, opening LICENSE.txt or
  *   THIRD_PARTY_NOTICES.md by URL showed the app instead of the file. Workbox
